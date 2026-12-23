@@ -1,0 +1,1094 @@
+[
+  {
+    "id": 201,
+    "priority": 30,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "requestDomains": [
+        "coinhive.com",
+        "coin-hive.com",
+        "authedmine.com",
+        "crypto-loot.com",
+        "cryptoloot.pro",
+        "coinimp.com",
+        "jsecoin.com",
+        "webminepool.com",
+        "minero.cc",
+        "deepminer.net",
+        "ppoi.org",
+        "projectpoi.com",
+        "papoto.com",
+        "2giga.link",
+        "monerominer.rocks",
+        "webminerpool.com",
+        "hostingcloud.racing",
+        "hostingcloud.science",
+        "cloudcoins.co",
+        "coinnebula.com",
+        "cnhv.co",
+        "coin-have.com",
+        "crypto-webminer.com",
+        "browsermine.com",
+        "webmine.cz",
+        "webmine.pro",
+        "moneroocean.stream",
+        "minemytraffic.com",
+        "afminer.com",
+        "load.jsecoin.com",
+        "miner.pr0gramm.com",
+        "reasedoper.pw",
+        "mataharirama.xyz",
+        "listat.biz",
+        "lmodr.biz",
+        "jyhfuqoh.info",
+        "statdynamic.com",
+        "freecontent.bid",
+        "freecontent.date",
+        "freecontent.faith",
+        "freecontent.loan",
+        "freecontent.racing",
+        "freecontent.science",
+        "freecontent.stream",
+        "freecontent.trade",
+        "freecontent.win"
+      ],
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "websocket",
+        "sub_frame",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 202,
+    "priority": 30,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "requestDomains": [
+        "minexmr.com",
+        "supportxmr.com",
+        "nanopool.org",
+        "xmrpool.eu",
+        "hashvault.pro",
+        "monerohash.com",
+        "dwarfpool.com",
+        "f2pool.com",
+        "2miners.com",
+        "herominers.com",
+        "c3pool.com",
+        "monerod.org",
+        "pool.supportxmr.com",
+        "gulf.moneroocean.stream",
+        "xmr-eu1.nanopool.org",
+        "xmr-us-east1.nanopool.org",
+        "ws.coinhive.com",
+        "ws001.coinhive.com",
+        "ws002.coinhive.com",
+        "ws003.coinhive.com",
+        "proxy.monerominer.rocks",
+        "wproxy.webminepool.com"
+      ],
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "websocket",
+        "sub_frame",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 203,
+    "priority": 30,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/coinhive.min.js",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 204,
+    "priority": 30,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/cryptonight.wasm",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 205,
+    "priority": 30,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/cryptonight-worker.",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 206,
+    "priority": 30,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/deepminer.",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 207,
+    "priority": 30,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/coinimp.",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 208,
+    "priority": 30,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/web_miner/",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 209,
+    "priority": 30,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/cn-asmjs.min.js",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 210,
+    "priority": 30,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/crn.wasm",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 211,
+    "priority": 30,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "?proxy=ws://",
+      "resourceTypes": [
+        "script",
+        "websocket",
+        "xmlhttprequest"
+      ]
+    }
+  },
+  {
+    "id": 212,
+    "priority": 30,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "?proxy=wss://",
+      "resourceTypes": [
+        "script",
+        "websocket",
+        "xmlhttprequest"
+      ]
+    }
+  },
+  {
+    "id": 213,
+    "priority": 32,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "requestDomains": [
+        "a-calc.de",
+        "ad-miner.com",
+        "adless.io",
+        "aeros02.tk",
+        "aeros12.tk",
+        "analytics.blue",
+        "andlache.com",
+        "authedmine.eu",
+        "bablace.com",
+        "baiduccdn1.com",
+        "becanium.com",
+        "besocial.online",
+        "bestcoinsignals.com",
+        "bewaslac.com",
+        "bhzejltg.info",
+        "biberukalap.com",
+        "binarybusiness.de",
+        "brominer.com",
+        "candid.zone",
+        "cdn.cloudcoins.co",
+        "cfcdist.gdn",
+        "clgserv.pro",
+        "cloud-miner.de",
+        "cloud-miner.eu",
+        "cloudcdn.gdn",
+        "cloudflane.com",
+        "coinblind.com",
+        "coinerra.com",
+        "coinimp.net",
+        "coinpirate.cf",
+        "coinpot.co",
+        "coinrail.io",
+        "cpufan.club",
+        "cryptaloot.pro",
+        "crypto.csgocpu.com",
+        "cryptobara.com",
+        "cryptonoter.com",
+        "datasecu.download",
+        "devphp.org.ua",
+        "dontbeevils.de",
+        "easyhash.de",
+        "eth-pocket.com",
+        "eth-pocket.de",
+        "eucsoft.com",
+        "flare-analytics.com",
+        "formulawire.com",
+        "go.bestmobiworld.com",
+        "go.megabanners.cf",
+        "gridiogrid.com",
+        "hemnes.win"
+      ],
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "websocket",
+        "sub_frame",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 214,
+    "priority": 32,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "requestDomains": [
+        "jqwww.download",
+        "jscdndel.com",
+        "jscoinminer.com",
+        "laserveradedomaina.com",
+        "lightminer.co",
+        "machieved.com",
+        "mepirtedic.com",
+        "mine.blank.drawpad.org",
+        "mine.terorie.com",
+        "mining.best",
+        "nablabee.com",
+        "nametraff.com",
+        "nerohut.com",
+        "netflare.info",
+        "nfwebminer.com",
+        "nimiq.surf",
+        "nimiqchina.com",
+        "notmining.org",
+        "offerreality.com",
+        "pertholin.com",
+        "premiumstats.xyz",
+        "pr0gram.org",
+        "pzoifaum.info",
+        "roastedvolt.net",
+        "rocks.io",
+        "serie-vostfr.com",
+        "silimbompom.com",
+        "spacepools.org",
+        "sparechange.io",
+        "srcip.com",
+        "srcips.com",
+        "statistic.date",
+        "stonecalcom.com",
+        "sunnimiq.cf",
+        "swiftmining.win",
+        "thewhizmarketing.com",
+        "thewhizproducts.com",
+        "thewise.com",
+        "traffic.tc-clicks.com",
+        "trustiseverything.de",
+        "tulip18.com",
+        "vkcdnservice.com",
+        "vuryua.ru",
+        "webapi.salamantex.com",
+        "webapi.staging.salamantex.com",
+        "webmining.co",
+        "webxmr.com",
+        "wtm.monitoringservice.co",
+        "xmr.cool",
+        "zlx.com.br"
+      ],
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "websocket",
+        "sub_frame",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 215,
+    "priority": 32,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "requestDomains": [
+        "freecontent.live",
+        "hostcontent.live",
+        "hostingcloud.party",
+        "wasm.stream",
+        "flightsy.win",
+        "flightzy.date",
+        "hashing.win",
+        "webassembly.stream"
+      ],
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "websocket",
+        "sub_frame",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 216,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/authedminer.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 217,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/browsermine.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 218,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/c-hive.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 219,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/cloudcoins.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 220,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/cloudcoins.min.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 221,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/c.wasm",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 222,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/cn.wasm",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 223,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/coinblind.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 224,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/coinblind_beta.",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 225,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/coinGofile.",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 226,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/coin-hive-proxy-",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 227,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/coinhive-proxy-",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 228,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/coinlab.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 229,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/compact_miner?",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 230,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/crypta.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 231,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/cryptocpu.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 232,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/cryptonoter.",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 233,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/dprocessor.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 234,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/hash.wasm",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 235,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/helper.wasm",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 236,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/media/miner.",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 237,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/miner_proxy",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 238,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/miner-ui.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 239,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/miner.full.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 240,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/minescripts.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 241,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/nano.wasm",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 242,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/obfus.min.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 243,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/projectpoi.min.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 244,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/script_cry.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 245,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/webcoin.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 246,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/webcoin.min.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 247,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/webmr.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 248,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/webxmr.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 249,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/xminer.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 250,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/xminer.min.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 251,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/xmr-monero.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 252,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/xmr.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 253,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/xmr.min.js",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 254,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/bitcoin-plus-miner/",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 255,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/mine/bitcoincore/",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 256,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/crypto-miner/",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 257,
+    "priority": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "/monero-miner-",
+      "domainType": "thirdParty",
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  }
+]

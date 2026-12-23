@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LocalCache Next — Click Test Fixture</title>
+  <style>
+    body { font: 16px/1.5 system-ui,sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; color: #172033; }
+    section { border: 1px solid #d9dee8; border-radius: 12px; padding: 16px; margin: 16px 0; }
+    a,button { display: inline-block; margin: 6px 8px 6px 0; padding: 9px 12px; border: 1px solid #8b97aa; border-radius: 8px; color: #164b89; background: #fff; }
+    code { background: #f1f3f7; padding: 2px 5px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>LocalCache Next — Click Test Fixture</h1>
+  <p>This local-only fixture checks ordinary browser navigation while the extension's click observer is enabled. Popup closing and download interception are not active in this preview.</p>
+  <section>
+    <h2>Same path, different query tokens</h2>
+    <p>These are distinct destinations. Clicking one must not cause the other to inherit its click intent.</p>
+    <a id="selected-link" target="_blank" href="/redirect?token=selected">Open selected link</a>
+    <a id="sibling-link" target="_blank" href="/redirect?token=sibling">Open sibling link</a>
+  </section>
+  <section>
+    <h2>Navigation variations</h2>
+    <a id="same-tab-link" href="/final?token=same-tab">Same-tab link</a>
+    <a id="middle-link" target="_blank" href="/redirect?token=middle">Middle-click this link</a>
+    <a id="nested-link" target="_blank" href="/redirect?token=nested"><span>Click the nested text node</span></a>
+  </section>
+  <section>
+    <h2>Script-open limitation</h2>
+    <button id="script-open" type="button">Open a scripted tab</button>
+    <p>The current observer does not yet observe all script-driven <code>window.open()</code> flows. This button documents that known gap. It should not be automatically blocked in this preview.</p>
+  </section>
+  <script>
+    document.getElementById('script-open').addEventListener('click', () => {
+      window.open('/final?token=script-open', '_blank');
+    });
+  </script>
+</body>
+</html>

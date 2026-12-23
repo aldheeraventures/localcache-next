@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LocalCache Next</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body class="popup-body">
+  <main class="popup-shell">
+    <header class="brand-row">
+      <div class="brand-mark" aria-hidden="true"><img src="../../icons/icon48.png" alt=""></div>
+      <div class="brand-copy"><strong>LocalCache</strong><span>Next · 1.0.0</span></div>
+      <span class="status-pill status-preview">BROWSER QA</span>
+    </header>
+
+    <section id="permission-card" class="permission-card" hidden>
+      <strong>Choose where LocalCache can work</strong>
+      <p>Enable click observation across HTTP and HTTPS websites. This grants website access and navigation-event metadata so LocalCache can connect a clicked link to its redirecting tab. Reload open pages after granting.</p>
+      <button id="grant-site-access" class="button button-primary button-full" type="button">Enable on websites</button>
+    </section>
+
+    <section class="site-card">
+      <div class="section-kicker">CURRENT WEBSITE</div>
+      <div class="site-line"><strong id="site-host">Checking website…</strong><span id="site-status" class="status-dot-label">—</span></div>
+      <p id="site-copy" class="muted small">Reading this tab's LocalCache settings.</p>
+      <button id="site-toggle" class="button button-secondary button-full" type="button" disabled>Pause on this website</button>
+    </section>
+
+    <section class="quick-section">
+      <div class="section-heading"><h2>Quick controls</h2><span class="muted tiny">Preferences only</span></div>
+      <label class="setting-row" for="global-toggle">
+        <span><strong>LocalCache enabled</strong><small>Master preference</small></span>
+        <input id="global-toggle" class="switch" type="checkbox" checked>
+      </label>
+      <div class="setting-row setting-row-static">
+        <span><strong>Click intelligence</strong><small>Exact-click correlation · review only</small></span>
+        <span class="mini-state">OBSERVE</span>
+      </div>
+    </section>
+
+    <section class="quick-downloads" aria-labelledby="quick-downloads-title">
+      <div class="section-heading"><h2 id="quick-downloads-title">Active downloads</h2><span class="muted tiny" id="quick-downloads-state">Checking…</span></div>
+      <div id="quick-downloads-list" class="quick-downloads-list" aria-live="polite"><p class="muted small">Checking native downloads…</p></div>
+      <button id="open-downloads-inline" class="button button-secondary button-full" type="button">Manage all downloads</button>
+    </section>
+
+    <div class="notice-box" role="note">
+      <strong>Protection controls are opt-in.</strong>
+      <p>Network filters and popup protection have separate controls in the dashboard. Download interception is an additional opt-in and falls back to the native browser downloader whenever correlation or transfer safety cannot be proven.</p>
+    </div>
+
+    <footer class="popup-footer">
+      <button id="open-dashboard" class="button button-primary button-full" type="button">Open LocalCache dashboard <span aria-hidden="true">↗</span></button>
+      <span id="feedback" class="feedback" aria-live="polite"></span>
+    </footer>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,1386 @@
+import { browserApi, sendMessage } from '../platform/browser-api.js';
+import { COMMANDS } from '../shared/constants.js';
+import { ENCRYPTED_BACKUP_FORMAT } from '../core/install-code.js';
+import { formatEvidenceFrequency, summarizeDailyEvidence } from '../core/evidence-summary.js';
+import { buildLearningBriefing } from '../core/learning-briefing.js';
+import { validateFilterSourceUrl, validateFilterMetadataUrl } from '../protection/filter-source-store.js';
+import { normalizePopupHostname } from '../protection/popup-policy.js';
+import { getDashboardSourceTabId } from './dashboard-context.js';
+import { initializeDownloadManager } from './downloads-manager.js';
+
+const byId = (id) => document.getElementById(id);
+let state = null;
+const sourceTabId = getDashboardSourceTabId(window.location.search);
+const welcomeMode = new URLSearchParams(window.location.search).get('welcome') === '1';
+const downloadsManager = initializeDownloadManager(byId('downloads-manager'), browserApi);
+
+const titles = {
+  overview: 'Overview', protection: 'Protection', downloads: 'Downloads',
+  performance: 'Performance', health: 'Website health', learning: 'Learning', websites: 'Websites', settings: 'Settings & privacy'
+};
+
+function showView(name) {
+  document.querySelectorAll('.view').forEach((view) => view.classList.toggle('active', view.id === `view-${name}`));
+  document.querySelectorAll('.nav-item[data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === name));
+  byId('page-title').textContent = titles[name] ?? 'Overview';
+  byId('breadcrumb-current').textContent = (titles[name] ?? 'Overview').toUpperCase();
+  downloadsManager?.setVisible(name === 'downloads');
+}
+
+function renderState(next) {
+  state = next;
+  const host = state.currentSite;
+  byId('current-host').textContent = host ?? 'No website detected';
+  byId('website-entry').textContent = host ?? 'No standard website tab detected.';
+  byId('current-site-description').textContent = host
+    ? state.currentSitePaused ? 'LocalCache is paused for this website.' : state.currentSiteProtected ? 'This website is in your selected protection scope.' : 'This website is not in your selected protection scope.'
+    : 'Open a regular HTTP or HTTPS website to see its site-level preference.';
+  const activeProtection = Object.values(state.protection?.activeCategories ?? {}).some(Boolean);
+  byId('current-site-status').textContent = !host ? 'UNAVAILABLE' : state.currentSitePaused ? 'PAUSED' : activeProtection && state.currentSiteProtected ? 'PROTECTED' : !state.globalEnabled ? 'GLOBAL OFF' : 'NOT SELECTED';
+  byId('site-toggle').disabled = !host;
+  byId('site-toggle-secondary').disabled = !host;
+  const label = state.currentSitePaused ? 'Resume on this website' : 'Pause on this website';
+  byId('site-toggle').textContent = label;
+  byId('site-toggle-secondary').textContent = label;
+  byId('global-preference').checked = state.globalEnabled;
+  renderProtection();
+  renderPopupProtection();
+  byId('host-access-status').textContent = state.clickObservationEnabled
+    ? 'Website and navigation access granted. Reload existing tabs to start click observation.'
+    : `Website access: ${state.hasHostAccess ? 'granted' : 'not granted'} · Navigation access: ${state.hasNavigationAccess ? 'granted' : 'not granted'}. Click observation remains inactive until both are granted.`;
+  byId('grant-site-access').textContent = state.clickObservationEnabled ? 'Access enabled' : 'Enable on websites';
+  byId('grant-site-access').disabled = state.clickObservationEnabled;
+  byId('global-toggle').textContent = `LocalCache: ${state.globalEnabled ? 'On' : 'Off'}`;
+}
+
+function renderProtectedSites() {
+  const list = byId('protected-sites-list');
+  const sites = Array.isArray(state?.protectedSites) ? state.protectedSites : [];
+  const scope = state?.preferences?.protectionScope === 'all-sites' ? 'all-sites' : 'selected-sites';
+  byId('protection-scope').value = scope;
+  byId('protection-scope-pill').textContent = scope === 'all-sites' ? 'ALL WEBSITES' : 'SELECTED SITES';
+  const selectedScopeUnavailable = scope === 'selected-sites' && state?.protection?.scopeSupported === false;
+  byId('protection-scope-description').textContent = scope === 'all-sites'
+    ? 'Network rules can apply on every website. This is the broadest mode; switch back to Selected websites to restrict them where your browser supports it.'
+    : selectedScopeUnavailable
+      ? 'This browser package cannot safely enforce the selected-website scope. Switch to All websites to activate network rules, or keep the categories off.'
+      : `Requests associated with selected websites and their subdomains are filtered, including eligible embedded frames. Up to ${state?.protection?.protectedSiteLimit ?? 20} websites can be selected.`;
+
+  const canAddCurrent = Boolean(state?.currentSite && sourceTabId !== null && !state.currentSiteProtected);
+  byId('protect-current-site').disabled = !canAddCurrent || scope === 'all-sites';
+  byId('protect-current-site').textContent = state?.currentSiteProtected ? 'Already protected' : 'Protect this website';
+  byId('current-protection-site-label').textContent = state?.currentSite ?? 'Current website';
+  byId('current-protection-site-status').textContent = !state?.currentSite
+    ? 'Open the dashboard from a normal website tab to add it.'
+    : scope === 'all-sites' ? 'All websites are in scope.'
+      : state.currentSiteProtected ? 'This website is included in your selected protection scope.'
+        : sourceTabId === null ? 'Open this dashboard from the LocalCache toolbar on the website to add it.'
+          : 'This website is not currently protected.';
+
+  list.replaceChildren();
+  if (!sites.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted small';
+    empty.textContent = scope === 'all-sites' ? 'No explicit sites are saved. All websites are covered by the selected scope.' : 'No websites selected. Add the current website to activate selected-site protection.';
+    list.append(empty);
+    return;
+  }
+  const heading = document.createElement('p');
+  heading.className = 'muted small';
+  heading.textContent = `${sites.length} of ${state?.protection?.protectedSiteLimit ?? 20} selected websites`;
+  list.append(heading);
+  for (const hostname of sites) {
+    const row = document.createElement('div');
+    row.className = 'protected-site-row';
+    const name = document.createElement('span');
+    name.textContent = hostname;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'button button-secondary';
+    remove.textContent = 'Remove';
+    remove.addEventListener('click', async () => {
+      remove.disabled = true;
+      try {
+        const result = await sendMessage({ type: COMMANDS.REMOVE_PROTECTED_SITE, hostname });
+        if (!result?.ok) throw new Error(result?.error ?? 'Could not remove this website from protection.');
+        await refresh();
+      } catch (error) {
+        byId('protection-feedback').textContent = error.message;
+        remove.disabled = false;
+      }
+    });
+    row.append(name, remove);
+    list.append(row);
+  }
+}
+
+function renderPopupDomainList(containerId, domains, listName) {
+  const container = byId(containerId);
+  container.replaceChildren();
+  if (!domains.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted small';
+    empty.textContent = 'No domains added.';
+    container.append(empty);
+    return;
+  }
+  for (const hostname of domains) {
+    const row = document.createElement('div');
+    row.className = 'protected-site-row';
+    const name = document.createElement('span');
+    name.textContent = hostname;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'button button-secondary';
+    remove.textContent = 'Remove';
+    remove.addEventListener('click', async () => {
+      remove.disabled = true;
+      try {
+        const result = await sendMessage({ type: COMMANDS.SET_POPUP_DOMAIN_RULE, hostname, list: listName, enabled: false });
+        if (!result?.ok) throw new Error(result?.error ?? 'Could not remove popup domain.');
+        await refresh();
+      } catch (error) {
+        byId('popup-protection-feedback').textContent = error.message;
+        remove.disabled = false;
+      }
+    });
+    row.append(name, remove);
+    container.append(row);
+  }
+}
+
+function renderPopupProtection() {
+  const popup = state?.popupProtection ?? {};
+  const preferences = state?.preferences ?? {};
+  const mode = ['off', 'observe', 'enforce'].includes(preferences.popupProtectionMode) ? preferences.popupProtectionMode : 'off';
+  byId('popup-protection-mode').value = mode;
+  byId('popup-protection-mode').disabled = popup.supported === false;
+  byId('popup-protection-status').textContent = !popup.supported
+    ? 'This browser does not expose the required navigation event or tab-removal API in this package.'
+    : !popup.globalEnabled && mode !== 'off'
+      ? 'Paused by the LocalCache master switch. Your popup settings are saved but no popup actions are active.'
+      : !popup.hasNavigationAccess && mode !== 'off'
+        ? 'Permission is missing. Choose a mode again and approve the optional webNavigation permission.'
+        : mode === 'off' ? 'Off. LocalCache will not inspect or close popup targets.'
+          : mode === 'observe' ? `Observe only. ${popup.session?.observed ?? 0} popup target(s) observed this session; no tabs are closed.`
+            : `Enforcement active. ${popup.session?.blocked ?? 0} popup target(s) closed this session. Only your blocklist and confirmed exact same-click duplicate destinations are eligible.`;
+  if (popup.supported && popup.finalCommitRecheck === false && mode !== 'off') {
+    byId('popup-protection-status').textContent += ' This browser package cannot recheck a final URL after an about:blank popup; only the initial target URL can be checked.';
+  }
+  byId('popup-observation-status').textContent = popup.duplicateProtectionReady
+    ? 'Exact-click observation is active. Duplicate protection can distinguish one intended destination from additional identical windows.'
+    : 'Duplicate-popup detection needs both webNavigation and HTTP/HTTPS website access so LocalCache can identify the exact link clicked. Explicit blocked-domain rules work with webNavigation alone.';
+  renderPopupDomainList('popup-blocked-list', preferences.popupBlockedDomains ?? [], 'blocked');
+  renderPopupDomainList('popup-allowed-list', preferences.popupAllowedDomains ?? [], 'allowed');
+}
+
+async function addPopupDomainRule(listName) {
+  const inputId = listName === 'blocked' ? 'popup-blocked-domain' : 'popup-allowed-domain';
+  const input = byId(inputId);
+  const hostname = normalizePopupHostname(input.value);
+  if (!hostname) throw new Error('Enter a valid domain or HTTP/HTTPS origin without a path.');
+  const result = await sendMessage({ type: COMMANDS.SET_POPUP_DOMAIN_RULE, hostname, list: listName, enabled: true });
+  if (!result?.ok) throw new Error(result?.error ?? 'Could not save popup domain.');
+  input.value = '';
+  await refresh();
+}
+
+function renderProtection() {
+  const protection = state?.protection;
+  const preferences = state?.preferences ?? {};
+  const active = protection?.activeCategories ?? {};
+  const adsConfigured = preferences.adAndTrackerProtection === true;
+  const cryptoConfigured = preferences.cryptominerProtection === true;
+  const selectedScope = preferences.protectionScope !== 'all-sites';
+  const activeCount = Number(active.adsAndTrackers === true) + Number(active.cryptominers === true);
+  const noSitesNeeded = protection?.needsSiteSelection === true;
+
+  byId('protection-ads-toggle').checked = adsConfigured;
+  byId('protection-crypto-toggle').checked = cryptoConfigured;
+  const scopeUnavailable = selectedScope && protection?.scopeSupported === false;
+  const scopeUnavailableText = 'Configured but inactive: this browser package cannot safely enforce selected-site scope. Switch to All websites to activate the network rules.';
+  byId('protection-ads-status').textContent = !adsConfigured
+    ? 'Off. No ads/tracker rules from this category are active.'
+    : active.adsAndTrackers ? `Active in ${selectedScope ? `${protection?.protectedSiteCount ?? 0} selected website(s)` : 'all websites'}. Reload pages to re-request resources under these rules.`
+      : scopeUnavailable ? scopeUnavailableText
+        : noSitesNeeded ? 'Configured, but add at least one website to activate selected-site protection.' : 'Configured but inactive; check the global switch or engine status.';
+  byId('protection-crypto-status').textContent = !cryptoConfigured
+    ? 'Off. No cryptominer rules from this category are active.'
+    : active.cryptominers ? `Active in ${selectedScope ? `${protection?.protectedSiteCount ?? 0} selected website(s)` : 'all websites'}. Reload pages to re-request resources under these rules.`
+      : scopeUnavailable ? scopeUnavailableText
+        : noSitesNeeded ? 'Configured, but add at least one website to activate selected-site protection.' : 'Configured but inactive; check the global switch or engine status.';
+
+  byId('protection-engine-status').textContent = !protection?.supported
+    ? 'Protection API unavailable' : scopeUnavailable ? 'Selected-site scope unavailable'
+      : noSitesNeeded ? 'Select a website to protect'
+        : protection.synchronized ? `${activeCount} of 2 categories active` : 'Protection state needs attention';
+  byId('protection-engine-pill').textContent = !protection?.supported
+    ? 'UNAVAILABLE' : scopeUnavailable ? 'SCOPE LIMITED'
+      : noSitesNeeded ? 'SITE NEEDED' : protection.synchronized ? (activeCount ? 'ACTIVE' : 'OFF') : 'CHECK SETTINGS';
+  byId('protection-engine-pill').className = `status-pill ${protection?.synchronized && activeCount ? 'status-success' : 'status-neutral'}`;
+  byId('protection-engine-description').textContent = protection?.error
+    ?? (scopeUnavailable ? (protection?.scopeWarning ?? scopeUnavailableText)
+      : noSitesNeeded ? 'You chose Selected websites. Add a website below to activate the configured categories.'
+      : !state?.globalEnabled ? 'The global LocalCache switch is off; protection categories are configured but inactive.'
+        : state?.currentSitePaused ? 'Protection is paused for this website. Other selected websites remain protected.'
+          : activeCount ? `The selected packaged network rulesets are active in ${selectedScope ? 'your selected website scope' : 'all websites'}.`
+            : 'No network protection category is enabled. Enable only the categories you want.');
+  renderProtectedSites();
+}
+
+async function setProtectionCategory(category, enabled, input) {
+  const result = await sendMessage({ type: COMMANDS.SET_PROTECTION_CATEGORY, category, enabled });
+  if (!result?.ok) {
+    input.checked = !enabled;
+    byId('protection-feedback').textContent = result?.error ?? 'Could not update protection settings.';
+    return;
+  }
+  byId('protection-feedback').textContent = `${category === 'adsAndTrackers' ? 'Ads & trackers' : 'Cryptominer'} protection ${enabled ? 'enabled' : 'disabled'}.`;
+  await refresh();
+}
+
+
+const MAX_BACKUP_FILE_BYTES = 12 * 1024 * 1024;
+let selectedBackupFile = null;
+let visibleInstallCode = null;
+
+function backupDateStamp(date = new Date()) {
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+}
+
+function hideInstallCode() {
+  visibleInstallCode = null;
+  byId('install-code-value').textContent = '';
+  byId('install-code-value').hidden = true;
+  byId('install-code-copy').disabled = true;
+  byId('install-code-reveal').textContent = 'Show Install Code';
+  byId('install-code-feedback').textContent = 'The Install Code is hidden in this dashboard.';
+}
+
+async function revealInstallCode() {
+  if (visibleInstallCode) {
+    hideInstallCode();
+    return;
+  }
+  const button = byId('install-code-reveal');
+  button.disabled = true;
+  byId('install-code-feedback').textContent = 'Unlocking your locally protected Install Code…';
+  try {
+    const result = await sendMessage({ type: COMMANDS.INSTALL_IDENTITY_GET });
+    if (!result?.ok || typeof result.installCode !== 'string') {
+      throw new Error(result?.error ?? 'Could not retrieve your Install Code.');
+    }
+    visibleInstallCode = result.installCode;
+    byId('install-code-value').textContent = visibleInstallCode;
+    byId('install-code-value').hidden = false;
+    byId('install-code-copy').disabled = false;
+    button.textContent = 'Hide Install Code';
+    byId('install-code-feedback').textContent = 'Keep this code private. It is required to decrypt backups on another device.';
+  } catch (error) {
+    byId('install-code-feedback').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function copyInstallCode() {
+  if (!visibleInstallCode) return;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(visibleInstallCode);
+    } else {
+      const temporary = document.createElement('textarea');
+      temporary.value = visibleInstallCode;
+      temporary.style.position = 'fixed';
+      temporary.style.opacity = '0';
+      document.body.append(temporary);
+      temporary.select();
+      const copied = document.execCommand('copy');
+      temporary.remove();
+      if (!copied) throw new Error('Clipboard access is unavailable. Select and copy the visible code instead.');
+    }
+    byId('install-code-feedback').textContent = 'Install Code copied. Store it somewhere private before moving to another device.';
+  } catch (error) {
+    byId('install-code-feedback').textContent = error.message;
+  }
+}
+
+async function exportLocalCacheProfile() {
+  const button = byId('backup-export');
+  const feedback = byId('backup-feedback');
+  button.disabled = true;
+  feedback.textContent = 'Encrypting your LocalCache profile…';
+  try {
+    const result = await sendMessage({ type: COMMANDS.BACKUP_EXPORT });
+    if (!result?.ok || !result.backup) throw new Error(result?.error ?? 'Could not export the LocalCache profile.');
+    const blob = new Blob([JSON.stringify(result.backup)], { type: 'application/json' });
+    if (blob.size > MAX_BACKUP_FILE_BYTES) throw new Error('The encrypted backup exceeds the 12 MB export limit.');
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `LocalCache-Encrypted-Backup-${backupDateStamp()}.lcb`;
+    link.style.display = 'none';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    const siteCount = result.summary?.protectedSites ?? 0;
+    const sourceCount = result.summary?.filterSources ?? 0;
+    const learningCount = result.summary?.learningSites ?? 0;
+    feedback.textContent = `Encrypted backup downloaded · ${siteCount} selected website(s) · ${sourceCount} custom filter source(s) · ${learningCount} learning site(s). Keep your Install Code separately.`;
+  } catch (error) {
+    feedback.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function selectBackupFile(file) {
+  selectedBackupFile = file ?? null;
+  byId('backup-restore').disabled = !selectedBackupFile;
+  byId('backup-install-code').value = '';
+  byId('backup-file-name').textContent = selectedBackupFile
+    ? `${selectedBackupFile.name} · ${(selectedBackupFile.size / 1024).toFixed(1)} KB`
+    : 'No backup file selected.';
+}
+
+async function restoreLocalCacheProfile() {
+  const button = byId('backup-restore');
+  const feedback = byId('backup-feedback');
+  if (!selectedBackupFile) {
+    feedback.textContent = 'Choose a LocalCache backup file first.';
+    return;
+  }
+  if (selectedBackupFile.size > MAX_BACKUP_FILE_BYTES) {
+    feedback.textContent = 'The selected file exceeds the 12 MB import limit.';
+    return;
+  }
+
+  button.disabled = true;
+  feedback.textContent = 'Checking the backup file before making any changes…';
+  try {
+    let backup;
+    try { backup = JSON.parse(await selectedBackupFile.text()); }
+    catch { throw new Error('The selected file is not valid JSON.'); }
+
+    const isEncrypted = backup?.format === ENCRYPTED_BACKUP_FORMAT;
+    const isLegacy = backup?.format === 'localcache-next-backup';
+    if (!isEncrypted && !isLegacy) throw new Error('This is not a supported LocalCache backup file.');
+
+    const installCode = byId('backup-install-code').value.trim();
+    const confirmation = isEncrypted
+      ? (installCode
+        ? 'Decrypt and restore this encrypted LocalCache backup with the Install Code you entered? This replaces the current LocalCache profile. The imported Install Code will become the identity for future backups on this device. A failed restore will attempt to put the previous profile back.'
+        : 'Restore this encrypted backup using the Install Code already saved in this LocalCache installation? Leave the code field empty only when this is the same installation that created the backup. For another device, cancel and enter the original Install Code. The current profile will be replaced.' )
+      : 'This v0.5.1 backup is unencrypted JSON. Anyone who obtains the file can read its contents. Restore it anyway? This replaces the current LocalCache profile. After restore, export a new encrypted backup.';
+    if (!window.confirm(confirmation)) {
+      feedback.textContent = 'Restore cancelled. Your current profile was not changed.';
+      return;
+    }
+
+    feedback.textContent = isEncrypted
+      ? 'Decrypting and validating the encrypted profile locally…'
+      : 'Validating the older unencrypted profile…';
+    const result = await sendMessage({
+      type: COMMANDS.BACKUP_IMPORT,
+      backup,
+      ...(installCode ? { installCode } : {})
+    });
+    if (!result?.ok) throw new Error(result?.error ?? 'The backup could not be restored.');
+    const summary = result.restored ?? {};
+    const paused = summary.automaticUpdatesPaused ?? 0;
+    const identityNote = summary.encryptedIdentityImported ? ' · Install Code imported' : '';
+    feedback.textContent = `Restore complete · ${summary.protectedSites ?? 0} selected website(s) · ${summary.filterSources ?? 0} custom filter source(s) · ${summary.learningSites ?? 0} learning site(s) · ${paused} automatic update schedule(s) paused for permission review${identityNote}.`;
+    hideInstallCode();
+    selectBackupFile(null);
+    byId('backup-file').value = '';
+    await refresh();
+  } catch (error) {
+    feedback.textContent = error.message;
+  } finally {
+    button.disabled = !selectedBackupFile;
+  }
+}
+
+async function refresh() {
+  const response = await sendMessage({
+    type: COMMANDS.GET_STATE,
+    ...(sourceTabId === null ? {} : { sourceTabId })
+  });
+  if (!response?.ok) throw new Error(response?.error ?? 'Could not load state.');
+  renderState(response.state);
+  await refreshLearning();
+  await refreshFilterSources();
+}
+
+function createSafeLink(label, href) {
+  if (!href) return null;
+  const link = document.createElement('a');
+  link.href = href;
+  link.textContent = label;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
+
+function buildFilterSourceItem(source) {
+  const item = document.createElement('article');
+  item.className = 'filter-source-item';
+  const content = document.createElement('div');
+
+  const titleRow = document.createElement('div');
+  titleRow.className = 'filter-source-title-row';
+  const title = document.createElement('h4');
+  title.className = 'filter-source-name';
+  title.textContent = source.name;
+  const reviewBadge = document.createElement('span');
+  const reviewed = source.reviewStatus === 'reviewed-by-user';
+  reviewBadge.className = `filter-source-review${reviewed ? ' reviewed' : ''}`;
+  reviewBadge.textContent = reviewed ? 'Reviewed by you' : 'Not reviewed';
+  titleRow.append(title, reviewBadge);
+
+  const url = document.createElement('p');
+  url.className = 'filter-source-url';
+  url.textContent = source.url;
+  const meta = document.createElement('div');
+  meta.className = 'filter-source-meta';
+  const lastChecked = source.lastCheckedAt ? new Date(source.lastCheckedAt).toLocaleString() : 'Not checked';
+  const activation = source.enabled && source.activeRuleCount === 0
+    ? ' · Saved enabled, but waiting for the Ads & trackers category and selected protection scope' : '';
+  meta.textContent = `${source.domainCount.toLocaleString()} domains · ${source.ruleCount} rules · ${source.unsupportedLineCount} unsupported lines · ${source.exceptionLineCount ?? 0} skipped exceptions · ${source.activeRuleCount} active rules · ${source.enabled ? 'Enabled' : 'Disabled'}${activation} · Checked: ${lastChecked}`;
+  content.append(titleRow, url, meta);
+  const scheduleSummary = document.createElement('p');
+  scheduleSummary.className = 'muted small';
+  scheduleSummary.textContent = source.autoUpdate
+    ? `Automatic updates every ${source.updateIntervalDays} days · Next: ${source.nextUpdateAt ? new Date(source.nextUpdateAt).toLocaleString() : 'Not scheduled'}${source.updateFailureCount ? ` · Recent failures: ${source.updateFailureCount}` : ''}`
+    : 'Automatic updates are off.';
+  content.append(scheduleSummary);
+
+  const attribution = document.createElement('div');
+  attribution.className = 'filter-source-meta';
+  attribution.textContent = `Publisher: ${source.publisher || 'Not provided'} · Licence: ${source.license || 'Not provided'}`;
+  content.append(attribution);
+  const links = document.createElement('div');
+  links.className = 'filter-source-links';
+  const publisherLink = createSafeLink('Publisher details ↗', source.publisherUrl);
+  const licenseLink = createSafeLink('Licence reference ↗', source.licenseUrl);
+  if (publisherLink) links.append(publisherLink);
+  if (licenseLink) links.append(licenseLink);
+  if (links.childElementCount) content.append(links);
+
+  const trustNote = document.createElement('p');
+  trustNote.className = 'filter-source-review-copy';
+  trustNote.textContent = reviewed
+    ? `You marked this source reviewed${source.reviewedAt ? ` on ${new Date(source.reviewedAt).toLocaleString()}` : ''}. LocalCache has not independently verified the publisher, licence or list safety.`
+    : `${source.enabled ? 'This source is currently enabled but not marked reviewed by you. ' : ''}Not reviewed by you yet. Publisher and licence information is user-supplied and unverified. Inspect the domain sample and source terms before enabling.`;
+  content.append(trustNote);
+
+  const preview = document.createElement('details');
+  preview.className = 'filter-source-preview';
+  const summary = document.createElement('summary');
+  const previewDomains = Array.isArray(source.domainPreview) ? source.domainPreview : [];
+  summary.textContent = `Domain preview · showing ${previewDomains.length} of ${source.domainCount.toLocaleString()}`;
+  preview.append(summary);
+  const explanation = document.createElement('p');
+  explanation.className = 'muted small';
+  explanation.textContent = 'This is a sorted sample of accepted destination domains, not the full source. A matching domain may affect requests to any path on that domain.';
+  preview.append(explanation);
+  const domainList = document.createElement('ul');
+  domainList.className = 'filter-domain-list';
+  for (const domain of previewDomains) {
+    const entry = document.createElement('li');
+    entry.textContent = domain;
+    domainList.append(entry);
+  }
+  if (!previewDomains.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted small';
+    empty.textContent = 'No domain sample is available. Update the source to rebuild its preview.';
+    preview.append(empty);
+  } else preview.append(domainList);
+  if (source.domainCount > previewDomains.length) {
+    const truncated = document.createElement('p');
+    truncated.className = 'muted small';
+    truncated.textContent = `${(source.domainCount - previewDomains.length).toLocaleString()} additional domains are not shown in this preview.`;
+    preview.append(truncated);
+  }
+  content.append(preview);
+
+  const edit = document.createElement('details');
+  edit.className = 'filter-source-edit';
+  const editSummary = document.createElement('summary');
+  editSummary.textContent = 'Edit publisher & licence details';
+  edit.append(editSummary);
+  const editGrid = document.createElement('div');
+  editGrid.className = 'filter-source-edit-grid';
+  const editFields = [
+    ['publisher', 'Publisher / maintainer', source.publisher ?? '', 120, 'text'],
+    ['publisherUrl', 'Publisher website', source.publisherUrl ?? '', 2048, 'url'],
+    ['license', 'Licence', source.license ?? '', 120, 'text'],
+    ['licenseUrl', 'Licence reference URL', source.licenseUrl ?? '', 2048, 'url']
+  ];
+  const editInputs = {};
+  for (const [key, labelText, value, maxLength, type] of editFields) {
+    const label = document.createElement('label');
+    label.textContent = labelText;
+    const input = document.createElement('input');
+    input.type = type;
+    input.value = value;
+    input.maxLength = maxLength;
+    input.autocomplete = 'off';
+    inputInputsPlaceholder(input, key);
+    label.append(input);
+    editGrid.append(label);
+    editInputs[key] = input;
+  }
+  const saveDetails = document.createElement('button');
+  saveDetails.type = 'button';
+  saveDetails.className = 'button button-secondary';
+  saveDetails.textContent = 'Save details';
+  saveDetails.addEventListener('click', async () => {
+    saveDetails.disabled = true;
+    try {
+      const details = Object.fromEntries(Object.entries(editInputs).map(([key, input]) => [key, input.value.trim()]));
+      validateFilterMetadataUrl(details.publisherUrl, 'Publisher URL');
+      validateFilterMetadataUrl(details.licenseUrl, 'Licence URL');
+      const result = await sendMessage({ type: COMMANDS.FILTER_UPDATE_SOURCE_DETAILS, id: source.id, details });
+      if (!result?.ok) throw new Error(result?.error ?? 'Could not save source details.');
+      byId('filter-source-feedback').textContent = 'Source details saved. Review status was reset because attribution changed.';
+      await refreshFilterSources();
+    } catch (error) {
+      byId('filter-source-feedback').textContent = error.message;
+      saveDetails.disabled = false;
+    }
+  });
+  edit.append(editGrid, saveDetails);
+  content.append(edit);
+
+  if ((source.exceptionLineCount ?? 0) > 0) {
+    const warning = document.createElement('p');
+    warning.className = 'muted small';
+    warning.textContent = `Warning: ${source.exceptionLineCount} ABP exception lines are not applied. This may cause overblocking; review the source before enabling.`;
+    content.append(warning);
+  }
+  if (source.lastError) {
+    const error = document.createElement('p');
+    error.className = 'muted small';
+    error.textContent = `Source notice: ${source.lastError}`;
+    content.append(error);
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'filter-source-actions';
+  const review = document.createElement('button');
+  review.type = 'button';
+  review.className = 'button button-secondary';
+  review.textContent = reviewed ? 'Remove review' : 'Mark reviewed';
+  review.addEventListener('click', async () => {
+    const actionText = reviewed ? 'Remove your review mark?' : 'Have you inspected the publisher details, licence terms, domain preview and unsupported/exception counts? This records only your review. LocalCache does not verify the source or endorse it.';
+    if (!window.confirm(actionText)) return;
+    review.disabled = true;
+    try {
+      const result = await sendMessage({ type: COMMANDS.FILTER_SET_SOURCE_REVIEWED, id: source.id, reviewed: !reviewed });
+      if (!result?.ok) throw new Error(result?.error ?? 'Could not update review status.');
+      byId('filter-source-feedback').textContent = reviewed ? 'Review mark removed.' : 'Marked as reviewed by you. This is not a LocalCache endorsement.';
+      await refreshFilterSources();
+    } catch (error) {
+      byId('filter-source-feedback').textContent = error.message;
+      review.disabled = false;
+    }
+  });
+
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'button button-secondary';
+  toggle.textContent = source.enabled ? 'Disable' : 'Enable';
+  toggle.addEventListener('click', async () => {
+    if (!source.enabled && !reviewed) {
+      const accepted = window.confirm(`This source is not marked as reviewed by you. Publisher and licence details are not verified by LocalCache. Review the domain preview and source terms before enabling. Enable anyway?`);
+      if (!accepted) return;
+    }
+    if (!source.enabled && (source.exceptionLineCount ?? 0) > 0) {
+      const accepted = window.confirm(`${source.name} contains ${source.exceptionLineCount} ABP exception lines that LocalCache does not apply. This may block domains the list author intended to allow. Enable this source anyway?`);
+      if (!accepted) return;
+    }
+    toggle.disabled = true;
+    try {
+      const result = await sendMessage({ type: COMMANDS.FILTER_SET_SOURCE_ENABLED, id: source.id, enabled: !source.enabled });
+      if (!result?.ok) throw new Error(result?.error ?? 'Could not change filter source state.');
+      byId('filter-source-feedback').textContent = `${source.name} ${!source.enabled ? 'enabled' : 'disabled'}.`;
+      await refreshFilterSources();
+    } catch (error) {
+      byId('filter-source-feedback').textContent = error.message;
+      toggle.disabled = false;
+    }
+  });
+
+  const update = document.createElement('button');
+  update.type = 'button';
+  update.className = 'button button-secondary';
+  update.textContent = 'Update';
+  update.addEventListener('click', async () => {
+    update.disabled = true;
+    try {
+      const url = new URL(source.url);
+      const pattern = `${url.origin}/*`;
+      const hasPermission = await browserApi.permissions.contains({ origins: [pattern] });
+      if (!hasPermission) {
+        const granted = await browserApi.permissions.request({ origins: [pattern] });
+        if (!granted) throw new Error(`Permission to fetch ${url.hostname} was not granted.`);
+      }
+      const result = await sendMessage({ type: COMMANDS.FILTER_UPDATE_SOURCE, id: source.id });
+      if (!result?.ok) throw new Error(result?.error ?? 'Could not update filter source.');
+      byId('filter-source-feedback').textContent = result.source?.enabled === false && source.enabled
+        ? `${source.name} was disabled because its content changed. Review the new domain preview before re-enabling.`
+        : `${source.name} checked. ${result.source?.ruleCount ?? source.ruleCount} rules are available. If content changed, the review mark is reset.`;
+      await refreshFilterSources();
+    } catch (error) {
+      byId('filter-source-feedback').textContent = error.message;
+      await refreshFilterSources().catch(() => {});
+      update.disabled = false;
+    }
+  });
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'button button-secondary';
+  remove.textContent = 'Remove';
+  remove.addEventListener('click', async () => {
+    if (!window.confirm(`Remove ${source.name} and its LocalCache rules?`)) return;
+    remove.disabled = true;
+    try {
+      const result = await sendMessage({ type: COMMANDS.FILTER_REMOVE_SOURCE, id: source.id });
+      if (!result?.ok) throw new Error(result?.error ?? 'Could not remove filter source.');
+      byId('filter-source-feedback').textContent = `${source.name} removed.`;
+      await refreshFilterSources();
+    } catch (error) {
+      byId('filter-source-feedback').textContent = error.message;
+      remove.disabled = false;
+    }
+  });
+  const scheduleInterval = document.createElement('select');
+  scheduleInterval.className = 'filter-source-interval';
+  scheduleInterval.setAttribute('aria-label', `Automatic update interval for ${source.name}`);
+  for (const days of [1, 3, 7, 14, 30]) {
+    const option = document.createElement('option');
+    option.value = String(days);
+    option.textContent = `Every ${days} day${days === 1 ? '' : 's'}`;
+    scheduleInterval.append(option);
+  }
+  scheduleInterval.value = String([1, 3, 7, 14, 30].includes(source.updateIntervalDays) ? source.updateIntervalDays : 7);
+  scheduleInterval.disabled = !source.enabled || !reviewed;
+
+  const schedule = document.createElement('button');
+  schedule.type = 'button';
+  schedule.className = 'button button-secondary';
+  schedule.textContent = source.autoUpdate ? 'Automatic updates: On' : 'Automatic updates: Off';
+  schedule.disabled = !source.enabled || !reviewed;
+  const saveSchedule = async (enabled) => {
+    schedule.disabled = true;
+    scheduleInterval.disabled = true;
+    try {
+      if (enabled) {
+        const granted = await browserApi.permissions.request({ permissions: ['alarms'] });
+        if (!granted) throw new Error('The optional alarms permission was not granted; automatic updates remain off.');
+      }
+      const result = await sendMessage({
+        type: COMMANDS.FILTER_SET_SOURCE_SCHEDULE,
+        id: source.id,
+        autoUpdate: enabled,
+        intervalDays: Number(scheduleInterval.value)
+      });
+      if (!result?.ok) throw new Error(result?.error ?? 'Could not update the automatic-update schedule.');
+      byId('filter-source-feedback').textContent = enabled
+        ? `${source.name} will update automatically every ${scheduleInterval.value} days. This device may delay scheduled checks.`
+        : `Automatic updates disabled for ${source.name}.`;
+      await refreshFilterSources();
+    } catch (error) {
+      byId('filter-source-feedback').textContent = error.message;
+      schedule.disabled = !source.enabled || !reviewed;
+      scheduleInterval.disabled = !source.enabled || !reviewed;
+    }
+  };
+  schedule.addEventListener('click', () => saveSchedule(!source.autoUpdate));
+  scheduleInterval.addEventListener('change', () => saveSchedule(source.autoUpdate));
+
+  actions.append(review, toggle, update, scheduleInterval, schedule, remove);
+  item.append(content, actions);
+  return item;
+}
+
+function inputInputsPlaceholder(input, key) {
+  input.placeholder = ({
+    publisher: 'Organization / maintainer', publisherUrl: 'https://publisher.example.org',
+    license: 'CC0, GPL-3.0, custom', licenseUrl: 'https://example.org/license'
+  })[key] ?? '';
+}
+
+function renderLearning(learning) {
+  if (!learning) return;
+  renderLearningBriefing(learning);
+  byId('learning-enabled').checked = learning.enabled === true;
+  byId('learning-auto-enroll').checked = learning.autoEnroll === true;
+  const enabledSites = learning.sites.filter((site) => site.enabled);
+  const totalObservations = learning.sites.reduce((total, site) => total + site.dailyVisits.reduce((sum, item) => sum + item.count, 0), 0);
+  byId('learning-status-pill').textContent = learning.enabled ? 'ON · OBSERVE ONLY' : 'OFF';
+  byId('learning-status-pill').className = `status-pill ${learning.enabled ? 'status-success' : 'status-neutral'}`;
+  const accessReady = state?.clickObservationEnabled === true;
+  byId('learning-status').textContent = !learning.enabled
+    ? 'Learning is off. No new observations are collected.'
+    : !accessReady
+      ? 'Learning is enabled, but website/navigation access is not ready. It will not request permission automatically; enable it in Settings & privacy if you choose.'
+      : `${enabledSites.length} website(s) enrolled · ${totalObservations.toLocaleString()} approximate daily observations stored · observation only.`;
+
+  const autoEnrollStatus = !learning.autoEnroll
+    ? 'Automatic enrollment is OFF. Websites are added only when you choose Add current website.'
+    : !learning.enabled
+      ? 'Automatic enrollment is ON but inactive while Local learning is OFF.'
+      : !accessReady
+        ? 'Automatic enrollment is ON but inactive until you separately grant website and navigation access in Settings & privacy. No permission prompt will be opened automatically.'
+        : learning.sites.length >= 50
+          ? 'Automatic enrollment is ON. The 50-site limit is full; remove a site to make room for another.'
+          : 'Automatic enrollment is active. Eligible sites are added after a normal top-level visit; browser history is never read and open tabs are never enumerated.';
+  byId('learning-auto-enroll-status').textContent = autoEnrollStatus;
+
+  const currentHost = state?.currentSite ?? null;
+  const enrolled = currentHost ? learning.sites.some((site) => site.hostname === currentHost) : false;
+  byId('learning-current-site').textContent = currentHost ?? 'Current website unavailable';
+  byId('learning-add-current').disabled = !currentHost || sourceTabId === null || !accessReady || enrolled || learning.sites.length >= 50;
+  byId('learning-add-current').textContent = enrolled ? 'Already enrolled' : 'Add current website';
+  const currentSiteRecord = currentHost ? learning.sites.find((site) => site.hostname === currentHost) : null;
+  byId('learning-report-site').textContent = currentHost ?? 'Current website unavailable';
+  byId('learning-report-ad').disabled = !currentHost || sourceTabId === null || !accessReady
+    || !learning.enabled || !currentSiteRecord?.enabled;
+
+  const list = byId('learning-sites-list');
+  list.replaceChildren();
+  if (!learning.sites.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted small';
+    empty.textContent = learning.autoEnroll ? 'No websites enrolled yet. Eligible websites will be added after you visit them while Local learning and site access are active.' : 'No websites enrolled. Add a website manually or enable automatic enrollment above.';
+    list.append(empty);
+    renderBehaviorLearning(learning);
+    return;
+  }
+  for (const site of learning.sites) {
+    const row = document.createElement('div');
+    row.className = 'filter-source-item';
+    const content = document.createElement('div');
+    const title = document.createElement('h4');
+    title.className = 'filter-source-name';
+    title.textContent = site.hostname;
+    const details = document.createElement('p');
+    details.className = 'filter-source-meta';
+    const count = site.dailyVisits.reduce((sum, item) => sum + item.count, 0);
+    const latest = site.dailyVisits.length ? site.dailyVisits[site.dailyVisits.length - 1].day : 'No observations yet';
+    details.textContent = `${site.enabled ? 'Enrolled' : 'Paused'} · ${count.toLocaleString()} approximate observations · Latest day: ${latest}`;
+    content.append(title, details);
+    const actions = document.createElement('div');
+    actions.className = 'filter-source-actions';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'button button-secondary';
+    toggle.textContent = site.enabled ? 'Pause' : 'Resume';
+    toggle.addEventListener('click', async () => {
+      toggle.disabled = true;
+      try {
+        const result = await sendMessage({ type: COMMANDS.LEARNING_SET_SITE, hostname: site.hostname, enabled: !site.enabled });
+        if (!result?.ok) throw new Error(result?.error ?? 'Could not update this website.');
+        byId('learning-feedback').textContent = `${site.hostname} learning ${site.enabled ? 'paused' : 'resumed'}.`;
+        await refreshLearning();
+      } catch (error) {
+        byId('learning-feedback').textContent = error.message;
+        toggle.disabled = false;
+      }
+    });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'button button-secondary';
+    remove.textContent = 'Remove';
+    remove.addEventListener('click', async () => {
+      if (!window.confirm(`Remove ${site.hostname} and delete its stored learning observations?`)) return;
+      remove.disabled = true;
+      try {
+        const result = await sendMessage({ type: COMMANDS.LEARNING_REMOVE_SITE, hostname: site.hostname });
+        if (!result?.ok) throw new Error(result?.error ?? 'Could not remove this website.');
+        byId('learning-feedback').textContent = `${site.hostname} and its learning data were removed.`;
+        await refreshLearning();
+      } catch (error) {
+        byId('learning-feedback').textContent = error.message;
+        remove.disabled = false;
+      }
+    });
+    actions.append(toggle, remove);
+    row.append(content, actions);
+    list.append(row);
+  }
+  renderBehaviorLearning(learning);
+}
+
+function renderLearningBriefing(learning) {
+  const summary = byId('learning-briefing-summary');
+  const list = byId('learning-briefing-list');
+  if (!summary || !list) return;
+  const briefing = buildLearningBriefing(learning);
+  summary.replaceChildren();
+  list.replaceChildren();
+
+  const metrics = [
+    ['Site enrollment ON', briefing.enabledSites],
+    ['Visits · last 7 days', briefing.navigationObservationsLast7Days.toLocaleString()],
+    ['Signals tracked', briefing.signalsTracked],
+    ['Need feedback', briefing.needsFeedback],
+    ['User-confirmed', briefing.userConfirmed],
+    ['Recurring evidence', briefing.recurringSignals],
+    ['Dismissed as normal', briefing.dismissed]
+  ];
+  for (const [label, value] of metrics) {
+    const tile = document.createElement('div');
+    tile.className = 'learning-briefing-metric';
+    const number = document.createElement('strong');
+    number.textContent = String(value);
+    const caption = document.createElement('span');
+    caption.textContent = label;
+    tile.append(number, caption);
+    summary.append(tile);
+  }
+
+  const intro = document.createElement('p');
+  intro.className = 'muted small';
+  intro.textContent = `Updated locally for ${briefing.generatedDay}. This briefing groups the last ${briefing.lookbackDays} days of navigation and the saved behaviour evidence. It does not change feedback, create rules or close tabs.`;
+  list.append(intro);
+
+  if (!briefing.learningEnabled) {
+    const paused = document.createElement('p');
+    paused.className = 'muted small';
+    paused.textContent = 'Global learning is off. Existing evidence is retained and summarized, but no new observations are collected.';
+    list.append(paused);
+  }
+
+  if (!briefing.recommendationCount) {
+    const empty = document.createElement('p');
+    empty.className = 'muted small';
+    empty.textContent = briefing.signalsTracked
+      ? 'All saved behaviour signals have already been marked Not an ad or Intentional. No review suggestions are pending.'
+      : 'No behaviour evidence is available yet. LocalCache will summarize eligible observations automatically as they arrive.';
+    list.append(empty);
+    return;
+  }
+
+  for (const item of briefing.recommendations) {
+    const row = document.createElement('div');
+    row.className = 'learning-briefing-item';
+    const content = document.createElement('div');
+    const title = document.createElement('strong');
+    title.className = 'learning-briefing-title';
+    title.textContent = `${item.hostname} · ${item.title}`;
+    const meta = document.createElement('p');
+    meta.className = 'filter-source-meta';
+    const dayLabel = `${item.observationDays} distinct ${item.observationDays === 1 ? 'day' : 'days'}`;
+    meta.textContent = `${item.observations.toLocaleString()} approximate observations · ${dayLabel} · ${item.frequency}`;
+    const next = document.createElement('p');
+    next.className = 'learning-briefing-next';
+    next.textContent = item.nextStep;
+    content.append(title, meta, next);
+    const status = document.createElement('span');
+    status.className = `learning-briefing-status ${item.disposition === 'user-confirmed' ? 'is-confirmed' : 'needs-feedback'}`;
+    status.textContent = item.disposition === 'user-confirmed' ? 'User-confirmed' : 'Needs feedback';
+    row.append(content, status);
+    list.append(row);
+  }
+
+  if (briefing.omittedRecommendations > 0) {
+    const more = document.createElement('p');
+    more.className = 'muted small';
+    more.textContent = `${briefing.omittedRecommendations} additional item(s) are summarized by the counters above. The detailed list is limited to ${briefing.recommendations.length} items.`;
+    list.append(more);
+  }
+}
+
+function addLearningFeedbackButton(actions, { hostname, signalType, kind, feedback, label, active }) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = `button ${active ? 'button-primary' : 'button-secondary'}`;
+  button.textContent = label;
+  button.disabled = active;
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      const result = await sendMessage({
+        type: COMMANDS.LEARNING_SIGNAL_FEEDBACK, hostname, signalType, kind, feedback
+      });
+      if (!result?.ok) throw new Error(result?.error ?? 'Could not save learning feedback.');
+      byId('learning-intelligence-feedback').textContent = 'Your feedback was saved locally and encrypted.';
+      await refreshLearning();
+    } catch (error) {
+      byId('learning-intelligence-feedback').textContent = error.message;
+      button.disabled = false;
+    }
+  });
+  actions.append(button);
+}
+
+function renderBehaviorLearning(learning) {
+  const list = byId('learning-intelligence-list');
+  list.replaceChildren();
+  const candidates = [];
+  for (const site of learning.sites) {
+    for (const signal of site.adSignals ?? []) {
+      const evidence = summarizeDailyEvidence(signal.dailyObservations);
+      candidates.push({ type: 'ad', hostname: site.hostname, signal, evidence });
+    }
+    for (const signal of site.windowSignals ?? []) {
+      const evidence = summarizeDailyEvidence(signal.dailyObservations);
+      candidates.push({ type: 'window', hostname: site.hostname, signal, evidence });
+    }
+  }
+  if (!candidates.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted small';
+    empty.textContent = 'No behaviour candidates recorded yet. Enrolled sites may produce coarse ad-marker or exact-click multi-window evidence.';
+    list.append(empty);
+    return;
+  }
+
+  for (const candidate of candidates) {
+    const { hostname, signal, evidence } = candidate;
+    const frequency = formatEvidenceFrequency(evidence.observationDays);
+    const dayCount = `${evidence.observationDays} distinct ${evidence.observationDays === 1 ? 'day' : 'days'}`;
+    const latest = evidence.latestDay ?? 'No recent evidence';
+    const row = document.createElement('div');
+    row.className = 'filter-source-item';
+    const content = document.createElement('div');
+    const title = document.createElement('h4');
+    title.className = 'filter-source-name';
+    const details = document.createElement('p');
+    details.className = 'filter-source-meta';
+    const status = document.createElement('p');
+    status.className = 'filter-source-meta';
+    if (candidate.type === 'ad') {
+      const labels = {
+        'ad-marked-frame': 'Ad-marked frame',
+        'ad-marked-container': 'Ad-marked page container',
+        'known-ad-network-frame': 'Known ad-network frame',
+        'user-reported-ad': 'Ad reported by you'
+      };
+      title.textContent = `${hostname} · ${labels[signal.kind] ?? 'Advertisement signal'}`;
+      details.textContent = `${evidence.observations} approximate page observation(s) · ${dayCount} · Latest day: ${latest}`;
+      status.textContent = `${frequency} · Feedback: ${signal.feedback}`;
+    } else {
+      title.textContent = `${hostname} · Multiple tabs from one click`;
+      details.textContent = `${evidence.observations} correlated event(s) · Up to ${signal.maxTargets} new tabs in one event · ${dayCount} · Latest day: ${latest}`;
+      status.textContent = `${frequency} · Feedback: ${signal.feedback}`;
+    }
+    content.append(title, details, status);
+    const actions = document.createElement('div');
+    actions.className = 'filter-source-actions';
+    if (candidate.type === 'ad') {
+      addLearningFeedbackButton(actions, {
+        hostname, signalType: 'ad', kind: signal.kind, feedback: 'confirmed-ad',
+        label: signal.feedback === 'confirmed-ad' ? 'Confirmed ad' : 'Yes, unwanted ad', active: signal.feedback === 'confirmed-ad'
+      });
+      addLearningFeedbackButton(actions, {
+        hostname, signalType: 'ad', kind: signal.kind, feedback: 'not-ad',
+        label: signal.feedback === 'not-ad' ? 'Not an ad' : 'Not an ad', active: signal.feedback === 'not-ad'
+      });
+    } else {
+      addLearningFeedbackButton(actions, {
+        hostname, signalType: 'window', kind: signal.kind, feedback: 'unwanted',
+        label: signal.feedback === 'unwanted' ? 'Marked unwanted' : 'Unwanted', active: signal.feedback === 'unwanted'
+      });
+      addLearningFeedbackButton(actions, {
+        hostname, signalType: 'window', kind: signal.kind, feedback: 'intentional',
+        label: signal.feedback === 'intentional' ? 'Marked intentional' : 'Intentional', active: signal.feedback === 'intentional'
+      });
+    }
+    row.append(content, actions);
+    list.append(row);
+  }
+}
+
+async function refreshLearning() {
+  const result = await sendMessage({ type: COMMANDS.LEARNING_GET_STATE });
+  if (!result?.ok) throw new Error(result?.error ?? 'Could not read encrypted learning settings.');
+  renderLearning(result.learning);
+}
+
+async function setLearningEnabled(enabled) {
+  const result = await sendMessage({ type: COMMANDS.LEARNING_SET_ENABLED, enabled });
+  if (!result?.ok) throw new Error(result?.error ?? 'Could not update learning settings.');
+  byId('learning-feedback').textContent = enabled
+    ? 'Local learning enabled. Only enrolled sites are observed; automatic enrollment remains a separate setting.'
+    : 'Local learning disabled. Existing observations are retained until you remove them or clear learning data.';
+  await refreshLearning();
+}
+
+async function setLearningAutoEnroll(enabled) {
+  const result = await sendMessage({ type: COMMANDS.LEARNING_SET_AUTO_ENROLL, enabled });
+  if (!result?.ok) throw new Error(result?.error ?? 'Could not update automatic enrollment.');
+  byId('learning-feedback').textContent = enabled
+    ? 'Automatic enrollment enabled. Eligible sites are added only after a normal top-level visit, while Local learning and existing site access are active.'
+    : 'Automatic enrollment disabled. Existing enrolled sites and their learning data are unchanged.';
+  await refreshLearning();
+}
+
+async function refreshFilterSources() {
+  const list = byId('filter-source-list');
+  const response = await sendMessage({ type: COMMANDS.FILTER_GET_SOURCES });
+  if (!response?.ok) throw new Error(response?.error ?? 'Could not load filter sources.');
+  list.replaceChildren();
+  if (!response.sources.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted small';
+    empty.textContent = 'No custom filter sources added. Starter LocalCache rules remain managed separately.';
+    list.append(empty);
+    return;
+  }
+  for (const source of response.sources) list.append(buildFilterSourceItem(source));
+}
+
+async function requestFilterSourcePermission(rawUrl) {
+  const url = validateFilterSourceUrl(rawUrl);
+  const pattern = `https://${url.hostname}/*`;
+  const existing = await browserApi.permissions.contains({ origins: [pattern] });
+  if (existing) return true;
+  return browserApi.permissions.request({ origins: [pattern] });
+}
+
+async function addFilterSource() {
+  const input = byId('filter-source-url');
+  const nameInput = byId('filter-source-name');
+  const button = byId('filter-source-add');
+  const url = input.value.trim();
+  const name = nameInput.value.trim();
+  const details = {
+    publisher: byId('filter-source-publisher').value.trim(),
+    publisherUrl: byId('filter-source-publisher-url').value.trim(),
+    license: byId('filter-source-license').value.trim(),
+    licenseUrl: byId('filter-source-license-url').value.trim()
+  };
+  button.disabled = true;
+  byId('filter-source-feedback').textContent = 'Checking the source and requesting its HTTPS permission…';
+  try {
+    validateFilterMetadataUrl(details.publisherUrl, 'Publisher URL');
+    validateFilterMetadataUrl(details.licenseUrl, 'Licence URL');
+    const granted = await requestFilterSourcePermission(url);
+    if (!granted) throw new Error('Permission to fetch this filter source was not granted.');
+    const result = await sendMessage({ type: COMMANDS.FILTER_ADD_SOURCE, url, ...(name ? { name } : {}), details });
+    if (!result?.ok) throw new Error(result?.error ?? 'Could not add this filter source.');
+    input.value = '';
+    nameInput.value = '';
+    byId('filter-source-publisher').value = '';
+    byId('filter-source-publisher-url').value = '';
+    byId('filter-source-license').value = '';
+    byId('filter-source-license-url').value = '';
+    byId('filter-source-feedback').textContent = `Added ${result.source.name}. It is disabled and marked not reviewed until you inspect its domain preview and source details.`;
+    await refreshFilterSources();
+  } catch (error) {
+    byId('filter-source-feedback').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function checkMatchedRules() {
+  const button = byId('matched-rules-check');
+  const output = byId('matched-rules-results');
+  if (sourceTabId === null) {
+    output.textContent = 'Open the dashboard from the LocalCache toolbar while viewing the website you want to inspect.';
+    return;
+  }
+  button.disabled = true;
+  output.textContent = 'Checking recent rule matches for this tab…';
+  try {
+    const result = await sendMessage({ type: COMMANDS.PROTECTION_GET_MATCHED_RULES, sourceTabId });
+    if (!result?.ok) throw new Error(result?.error ?? 'Rule diagnostics are unavailable.');
+    output.replaceChildren();
+    if (!result.matches.length) {
+      const empty = document.createElement('p');
+      empty.className = 'muted small';
+      empty.textContent = 'No recent LocalCache rule matches were returned for this tab. This does not prove that no protection rule is active.';
+      output.append(empty);
+    } else {
+      for (const match of result.matches) {
+        const row = document.createElement('div');
+        row.className = 'matched-rule-row';
+        const title = document.createElement('strong');
+        title.textContent = match.label;
+        const details = document.createElement('small');
+        const time = match.timeStamp ? new Date(match.timeStamp).toLocaleTimeString() : 'Time unavailable';
+        const actionLabel = ({ allow: 'Allow exception', block: 'Block rule', redirect: 'Redirect rule', modify: 'Header modification', unknown: 'Rule match' })[match.action] ?? 'Rule match';
+        details.textContent = `${actionLabel} · ${match.actionType ?? 'action unknown'} · #${match.ruleId ?? 'unknown'} · ${time} · ${match.sourceStatus ?? 'Source status unavailable'}`;
+        const explanation = document.createElement('p');
+        explanation.className = 'matched-rule-explanation';
+        explanation.textContent = match.explanation ?? 'The browser reported a match, but rule details are unavailable.';
+        const condition = document.createElement('p');
+        condition.className = 'matched-rule-condition';
+        condition.textContent = match.conditionSummary ?? 'No condition details available.';
+        row.append(title, details, explanation, condition);
+        output.append(row);
+      }
+    }
+  } catch (error) {
+    output.textContent = `${error.message} Rule diagnostics depend on the matched-rule feedback available in this browser for the current tab.`;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function updateSitePreference() {
+  if (!state?.currentSite) return;
+  const result = await sendMessage({
+    type: COMMANDS.SET_SITE_ENABLED,
+    hostname: state.currentSite,
+    enabled: state.currentSitePaused
+  });
+  if (!result?.ok) throw new Error(result?.error ?? 'Could not update site preference.');
+  await refresh();
+}
+
+function closeFirstRunSetup() {
+  byId('first-run-setup').hidden = true;
+  const url = new URL(window.location.href);
+  url.searchParams.delete('welcome');
+  window.history.replaceState({}, '', url);
+}
+
+async function enableRecommendedSetup() {
+  const button = byId('recommended-setup');
+  const status = byId('recommended-setup-status');
+  button.disabled = true;
+  status.textContent = 'Requesting the website and service permissions from your browser…';
+  try {
+    // This request must be made directly during the button click gesture.
+    // It combines the optional permissions and host origins into one browser prompt.
+    const granted = await browserApi.permissions.request({
+      permissions: ['webNavigation', 'alarms'],
+      origins: ['http://*/*', 'https://*/*']
+    });
+    if (!granted) {
+      status.textContent = 'Permission was declined. No LocalCache service settings were changed.';
+      return;
+    }
+    const hasAllAccess = await browserApi.permissions.contains({
+      permissions: ['webNavigation', 'alarms'],
+      origins: ['http://*/*', 'https://*/*']
+    });
+    if (!hasAllAccess) {
+      status.textContent = 'Your browser did not grant every requested permission. No LocalCache service settings were changed.';
+      return;
+    }
+    status.textContent = 'Applying the recommended service settings…';
+    const result = await sendMessage({ type: COMMANDS.ENABLE_RECOMMENDED_SETUP });
+    if (!result?.ok) throw new Error(result?.error ?? 'Recommended setup could not be completed.');
+    status.textContent = 'Recommended setup is active: starter protection covers all websites, and local learning, auto-enrollment and click intelligence are enabled. You can change each service separately in the dashboard.';
+    button.textContent = 'Recommended setup enabled';
+    closeFirstRunSetup();
+    await refresh();
+  } catch (error) {
+    status.textContent = `${error.message} Any permissions already granted remain under your control in extension settings.`;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+if (welcomeMode) {
+  byId('first-run-setup').hidden = false;
+  showView('overview');
+}
+byId('recommended-setup').addEventListener('click', () => enableRecommendedSetup());
+byId('setup-later').addEventListener('click', () => closeFirstRunSetup());
+
+for (const button of document.querySelectorAll('.nav-item[data-view]')) {
+  button.addEventListener('click', () => showView(button.dataset.view));
+}
+
+for (const buttonId of ['site-toggle', 'site-toggle-secondary']) {
+  byId(buttonId).addEventListener('click', () => updateSitePreference().catch((error) => console.error(error)));
+}
+
+async function setGlobal(enabled) {
+  const result = await sendMessage({ type: COMMANDS.SET_GLOBAL_ENABLED, enabled });
+  if (!result?.ok) throw new Error(result?.error ?? 'Could not update global preference.');
+  await refresh();
+}
+
+async function setProtectionScope(scope) {
+  if (scope === 'all-sites' && state?.preferences?.protectionScope !== 'all-sites') {
+    const accepted = window.confirm('All websites mode applies LocalCache network rules across every website. Your browser may warn that LocalCache can block content on any page. Continue?');
+    if (!accepted) {
+      byId('protection-scope').value = state?.preferences?.protectionScope ?? 'selected-sites';
+      return;
+    }
+  }
+  const result = await sendMessage({ type: COMMANDS.SET_PROTECTION_SCOPE, scope });
+  if (!result?.ok) throw new Error(result?.error ?? 'Could not change protection scope.');
+  byId('protection-feedback').textContent = scope === 'all-sites' ? 'Protection scope set to all websites.' : 'Protection scope set to selected websites.';
+  await refresh();
+}
+
+byId('popup-protection-mode').addEventListener('change', async (event) => {
+  const mode = event.currentTarget.value;
+  const status = byId('popup-protection-feedback');
+  event.currentTarget.disabled = true;
+  try {
+    if (mode !== 'off' && !state?.popupProtection?.hasNavigationAccess) {
+      if (state?.popupProtection?.supported === false) throw new Error('Popup navigation APIs are unavailable in this browser package.');
+      const granted = await browserApi.permissions.request({ permissions: ['webNavigation'] });
+      if (!granted) throw new Error('The optional webNavigation permission was not granted. Popup protection remains unchanged.');
+    }
+    const result = await sendMessage({ type: COMMANDS.SET_POPUP_MODE, mode });
+    if (!result?.ok) throw new Error(result?.error ?? 'Could not update popup protection.');
+    status.textContent = `Popup protection mode set to ${mode}.`;
+    await refresh();
+  } catch (error) {
+    status.textContent = error.message;
+    event.currentTarget.value = state?.preferences?.popupProtectionMode ?? 'off';
+  } finally {
+    event.currentTarget.disabled = false;
+  }
+});
+
+byId('popup-block-add').addEventListener('click', () => addPopupDomainRule('blocked')
+  .catch((error) => { byId('popup-protection-feedback').textContent = error.message; }));
+byId('popup-allow-add').addEventListener('click', () => addPopupDomainRule('allowed')
+  .catch((error) => { byId('popup-protection-feedback').textContent = error.message; }));
+for (const [inputId, listName] of [['popup-blocked-domain', 'blocked'], ['popup-allowed-domain', 'allowed']]) {
+  byId(inputId).addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      addPopupDomainRule(listName).catch((error) => { byId('popup-protection-feedback').textContent = error.message; });
+    }
+  });
+}
+
+byId('protection-scope').addEventListener('change', (event) => {
+  setProtectionScope(event.currentTarget.value).catch((error) => {
+    byId('protection-feedback').textContent = error.message;
+    if (state) event.currentTarget.value = state.preferences.protectionScope;
+  });
+});
+
+byId('protect-current-site').addEventListener('click', async () => {
+  if (sourceTabId === null) {
+    byId('protection-feedback').textContent = 'Open the dashboard from the LocalCache toolbar on the website you want to add.';
+    return;
+  }
+  const button = byId('protect-current-site');
+  button.disabled = true;
+  try {
+    const result = await sendMessage({ type: COMMANDS.SET_PROTECTED_SITE, sourceTabId });
+    if (!result?.ok) throw new Error(result?.error ?? 'Could not add the current website.');
+    byId('protection-feedback').textContent = `${result.state?.currentSite ?? state.currentSite} added to the selected protection scope.`;
+    await refresh();
+  } catch (error) {
+    byId('protection-feedback').textContent = error.message;
+    button.disabled = false;
+  }
+});
+
+byId('grant-site-access').addEventListener('click', async () => {
+  try {
+    const granted = await browserApi.permissions.request({
+      permissions: ['webNavigation'],
+      origins: ['http://*/*', 'https://*/*']
+    });
+    if (granted) {
+      const sync = await sendMessage({ type: COMMANDS.SYNC_SITE_ACCESS });
+      if (!sync?.ok || !sync.registered) throw new Error(sync?.error ?? 'Website access was granted, but the observer could not be registered.');
+      await refresh();
+    } else byId('host-access-status').textContent = 'Permission not granted.';
+  } catch (error) {
+    byId('host-access-status').textContent = error.message;
+  }
+});
+
+byId('global-preference').addEventListener('change', (event) => setGlobal(event.currentTarget.checked).catch((error) => console.error(error)));
+byId('global-toggle').addEventListener('click', () => setGlobal(!state?.globalEnabled).catch((error) => console.error(error)));
+
+byId('protection-ads-toggle').addEventListener('change', (event) => {
+  setProtectionCategory('adsAndTrackers', event.currentTarget.checked, event.currentTarget).catch((error) => {
+    event.currentTarget.checked = !event.currentTarget.checked;
+    byId('protection-feedback').textContent = error.message;
+  });
+});
+byId('protection-crypto-toggle').addEventListener('change', (event) => {
+  setProtectionCategory('cryptominers', event.currentTarget.checked, event.currentTarget).catch((error) => {
+    event.currentTarget.checked = !event.currentTarget.checked;
+    byId('protection-feedback').textContent = error.message;
+  });
+});
+
+
+byId('install-code-reveal').addEventListener('click', () => revealInstallCode());
+byId('install-code-copy').addEventListener('click', () => copyInstallCode());
+byId('backup-export').addEventListener('click', () => exportLocalCacheProfile());
+byId('backup-file').addEventListener('change', (event) => {
+  selectBackupFile(event.currentTarget.files?.[0] ?? null);
+  if (selectedBackupFile) byId('backup-feedback').textContent = 'The selected file will be inspected and its backup type will be identified before any restore is attempted.';
+});
+byId('backup-restore').addEventListener('click', () => restoreLocalCacheProfile());
+
+byId('learning-enabled').addEventListener('change', (event) => {
+  setLearningEnabled(event.currentTarget.checked).catch((error) => {
+    event.currentTarget.checked = !event.currentTarget.checked;
+    byId('learning-feedback').textContent = error.message;
+  });
+});
+
+byId('learning-auto-enroll').addEventListener('change', (event) => {
+  setLearningAutoEnroll(event.currentTarget.checked).catch((error) => {
+    event.currentTarget.checked = !event.currentTarget.checked;
+    byId('learning-feedback').textContent = error.message;
+  });
+});
+byId('learning-add-current').addEventListener('click', async () => {
+  if (!state?.currentSite || sourceTabId === null || !state.clickObservationEnabled) return;
+  const button = byId('learning-add-current');
+  button.disabled = true;
+  try {
+    const result = await sendMessage({ type: COMMANDS.LEARNING_SET_SITE, hostname: state.currentSite, enabled: true });
+    if (!result?.ok) throw new Error(result?.error ?? 'Could not enroll this website.');
+    byId('learning-feedback').textContent = `${state.currentSite} enrolled. Learning remains subject to the global switch.`;
+    await refreshLearning();
+  } catch (error) {
+    byId('learning-feedback').textContent = error.message;
+    button.disabled = false;
+  }
+});
+byId('learning-report-ad').addEventListener('click', async () => {
+  const button = byId('learning-report-ad');
+  button.disabled = true;
+  try {
+    const result = await sendMessage({ type: COMMANDS.LEARNING_REPORT_AD, hostname: state?.currentSite, sourceTabId });
+    if (!result?.ok) throw new Error(result?.error ?? 'Could not save the advertisement report.');
+    byId('learning-intelligence-feedback').textContent = 'Your report was saved locally as an advertisement candidate.';
+    await refreshLearning();
+  } catch (error) {
+    byId('learning-intelligence-feedback').textContent = error.message;
+    button.disabled = false;
+  }
+});
+
+byId('learning-clear').addEventListener('click', async () => {
+  if (!window.confirm('Clear all enrolled websites and all locally stored learning observations? This cannot be undone.')) return;
+  const button = byId('learning-clear');
+  button.disabled = true;
+  try {
+    const result = await sendMessage({ type: COMMANDS.LEARNING_CLEAR });
+    if (!result?.ok) throw new Error(result?.error ?? 'Could not clear learning data.');
+    byId('learning-feedback').textContent = 'All learning settings and observations were cleared. Learning is off again.';
+    await refreshLearning();
+  } catch (error) {
+    byId('learning-feedback').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+byId('filter-source-add').addEventListener('click', () => addFilterSource());
+byId('matched-rules-check').addEventListener('click', () => checkMatchedRules());
+
+refresh().catch((error) => {
+  byId('current-host').textContent = 'Could not read state';
+  byId('current-site-description').textContent = error.message;
+  console.error(error);
+});

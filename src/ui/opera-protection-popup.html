@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LocalCache protection</title>
+  <style>
+    :root{color-scheme:light dark;font:14px system-ui,sans-serif}body{margin:0;width:340px;padding:16px;background:Canvas;color:CanvasText}h1{font-size:18px;margin:0 0 4px}.muted{color:GrayText;font-size:12px;line-height:1.45}.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid color-mix(in srgb,CanvasText 14%,transparent)}label strong{display:block}.btn{width:100%;border:0;border-radius:8px;padding:11px;margin-top:12px;background:#2457d6;color:#fff;font-weight:650;cursor:pointer}.btn.secondary{background:transparent;color:CanvasText;border:1px solid color-mix(in srgb,CanvasText 30%,transparent)}button:disabled{opacity:.55;cursor:default}.notice{padding:10px;border-radius:8px;background:color-mix(in srgb,#d99b1e 14%,Canvas);margin-top:12px;font-size:12px;line-height:1.5}#status{min-height:32px;margin-top:8px;font-size:12px;line-height:1.4}input[type=checkbox]{width:18px;height:18px}input[type=text],select{box-sizing:border-box;width:100%;padding:9px;border:1px solid color-mix(in srgb,CanvasText 25%,transparent);border-radius:7px;background:Canvas;color:CanvasText;margin:6px 0}.domain-row{display:flex;justify-content:space-between;gap:8px;padding:5px 0;font-size:12px}.domain-row button{font-size:11px}
+  </style>
+</head>
+<body>
+  <h1>LocalCache</h1><div class="muted">Opera network protection · MV2 local test adapter</div>
+  <div class="notice">The Opera adapter uses optional webRequest permissions and applies rules to <b>all websites</b>. It is not a selected-site mode. Only grant access if you agree to this broader scope.</div>
+  <button class="btn" id="grant">Grant all-sites network access</button>
+  <div class="row"><label for="ads"><strong>Ads & trackers</strong><span class="muted">Starter ad-network and popunder rules</span></label><input id="ads" type="checkbox"></div>
+  <div class="row"><label for="miners"><strong>Cryptominer protection</strong><span class="muted">Known miner domains and script paths</span></label><input id="miners" type="checkbox"></div>
+  <div class="row"><label for="global"><strong>LocalCache protection</strong><span class="muted">Master switch</span></label><input id="global" type="checkbox" checked></div>
+  <hr><h2 style="font-size:15px">Popup protection</h2>
+  <label class="muted" for="popup-mode">Mode</label><select id="popup-mode"><option value="off">Off</option><option value="observe">Observe only</option><option value="enforce">Enforce my rules</option></select>
+  <button class="btn secondary" id="popup-permission">Enable popup navigation access</button>
+  <p class="muted">Enforcement closes only destinations you explicitly block. Unknown popups remain open. Opera's adapter does not yet perform exact-click duplicate classification.</p>
+  <label class="muted" for="popup-block-input">Block destination domain</label><input id="popup-block-input" type="text" placeholder="unwanted.example"><button class="btn secondary" id="popup-block-add">Add block domain</button><div id="popup-block-list"></div>
+  <label class="muted" for="popup-allow-input">Allow destination domain</label><input id="popup-allow-input" type="text" placeholder="login.example.com"><button class="btn secondary" id="popup-allow-add">Add allow domain</button><div id="popup-allow-list"></div>
+  <button class="btn" id="open-downloads">Open download manager</button><button class="btn secondary" id="dashboard">Refresh status</button>
+  <div id="status" role="status" aria-live="polite">Loading permission status…</div>
+  <script type="module" src="opera-protection-popup.js"></script>
+</body></html>

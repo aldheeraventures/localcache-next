@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LocalCache Behaviour Intelligence Test Fixture</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; color: #182235; }
+    .notice { padding: 12px 16px; border: 1px solid #b7c5d8; border-radius: 8px; background: #f2f6fb; }
+    #ad-container { display: block; min-height: 80px; margin: 18px 0; padding: 16px; border: 2px dashed #b17a33; border-radius: 8px; background: #fff8e8; }
+    #ad-frame { display: block; width: 320px; height: 80px; border: 1px solid #b17a33; margin: 14px 0; }
+    a { display: inline-block; margin: 8px 0; padding: 10px 14px; border-radius: 6px; background: #184f9b; color: white; text-decoration: none; }
+    code { background: #eef1f5; padding: 2px 4px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>LocalCache Behaviour Intelligence Test</h1>
+  <p class="notice"><strong>Local-only synthetic test.</strong> The panel and iframe below are artificial ad-marker fixtures, not real advertisements. The two-window link deliberately opens two tabs from one trusted click so you can verify that LocalCache observes and asks for feedback without closing either tab.</p>
+
+  <h2>Ad-marker observation fixture</h2>
+  <div id="ad-container" class="sponsored ad-slot" aria-label="Sponsored synthetic test panel">
+    Synthetic ad-marker container. LocalCache should record only a coarse category, not this text or its attributes.
+  </div>
+  <iframe id="ad-frame" class="advertisement-frame" src="/ad-frame" title="Synthetic advertisement marker frame"></iframe>
+
+  <h2>Exact-click multi-tab fixture</h2>
+  <p>Click this link once. It opens the exact linked destination and one additional local test tab.</p>
+  <a id="multi-window-link" href="/final?fixture=exact-target" target="_blank">Run one-click / two-tab test</a>
+  <p id="fixture-status" role="status">No test click recorded yet.</p>
+
+  <script>
+    const link = document.getElementById('multi-window-link');
+    const status = document.getElementById('fixture-status');
+    link.addEventListener('click', () => {
+      status.textContent = 'One deliberate click has opened the exact destination and a second test tab.';
+      window.open('/popup?fixture=additional-target', '_blank');
+    });
+  </script>
+</body>
+</html>
