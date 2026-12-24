@@ -45,11 +45,13 @@ function renderState(next) {
   byId('global-preference').checked = state.globalEnabled;
   renderProtection();
   renderPopupProtection();
-  byId('host-access-status').textContent = state.clickObservationEnabled
-    ? 'Website and navigation access granted. Reload existing tabs to start click observation.'
-    : `Website access: ${state.hasHostAccess ? 'granted' : 'not granted'} · Navigation access: ${state.hasNavigationAccess ? 'granted' : 'not granted'}. Click observation remains inactive until both are granted.`;
-  byId('grant-site-access').textContent = state.clickObservationEnabled ? 'Access enabled' : 'Enable on websites';
-  byId('grant-site-access').disabled = state.clickObservationEnabled;
+  const capabilities = state.permissions ?? {};
+  const missingPermissions = Object.entries(capabilities).filter(([, granted]) => granted === false).map(([name]) => name);
+  byId('host-access-status').textContent = missingPermissions.length
+    ? `Not granted: ${missingPermissions.join(', ')}. Eligible services remain inactive.`
+    : 'All declared optional permissions are granted. Supported services reconcile automatically.';
+  byId('grant-site-access').textContent = missingPermissions.length ? 'Review supported permissions' : 'Permissions granted';
+  byId('grant-site-access').disabled = missingPermissions.length === 0;
   byId('global-toggle').textContent = `LocalCache: ${state.globalEnabled ? 'On' : 'Off'}`;
 }
 
@@ -152,7 +154,7 @@ function renderPopupDomainList(containerId, domains, listName) {
 function renderPopupProtection() {
   const popup = state?.popupProtection ?? {};
   const preferences = state?.preferences ?? {};
-  const mode = ['off', 'observe', 'enforce'].includes(preferences.popupProtectionMode) ? preferences.popupProtectionMode : 'off';
+  const mode = ['off', 'enforce'].includes(preferences.popupProtectionMode) ? preferences.popupProtectionMode : 'enforce';
   byId('popup-protection-mode').value = mode;
   byId('popup-protection-mode').disabled = popup.supported === false;
   byId('popup-protection-status').textContent = !popup.supported
@@ -160,10 +162,9 @@ function renderPopupProtection() {
     : !popup.globalEnabled && mode !== 'off'
       ? 'Paused by the LocalCache master switch. Your popup settings are saved but no popup actions are active.'
       : !popup.hasNavigationAccess && mode !== 'off'
-        ? 'Permission is missing. Choose a mode again and approve the optional webNavigation permission.'
+        ? 'Permission is missing. Review the consolidated permissions in Settings or grant webNavigation in browser extension settings.'
         : mode === 'off' ? 'Off. LocalCache will not inspect or close popup targets.'
-          : mode === 'observe' ? `Observe only. ${popup.session?.observed ?? 0} popup target(s) observed this session; no tabs are closed.`
-            : `Enforcement active. ${popup.session?.blocked ?? 0} popup target(s) closed this session. Only your blocklist and confirmed exact same-click duplicate destinations are eligible.`;
+          : `Enforcement active. ${popup.session?.blocked ?? 0} popup target(s) closed this session. Only your blocklist and confirmed exact same-click duplicate destinations are eligible.`;
   if (popup.supported && popup.finalCommitRecheck === false && mode !== 'off') {
     byId('popup-protection-status').textContent += ' This browser package cannot recheck a final URL after an about:blank popup; only the initial target URL can be checked.';
   }
@@ -189,24 +190,18 @@ function renderProtection() {
   const protection = state?.protection;
   const preferences = state?.preferences ?? {};
   const active = protection?.activeCategories ?? {};
-  const adsConfigured = preferences.adAndTrackerProtection === true;
-  const cryptoConfigured = preferences.cryptominerProtection === true;
+  const adsConfigured = true;
+  const cryptoConfigured = true;
   const selectedScope = preferences.protectionScope !== 'all-sites';
   const activeCount = Number(active.adsAndTrackers === true) + Number(active.cryptominers === true);
   const noSitesNeeded = protection?.needsSiteSelection === true;
 
-  byId('protection-ads-toggle').checked = adsConfigured;
-  byId('protection-crypto-toggle').checked = cryptoConfigured;
   const scopeUnavailable = selectedScope && protection?.scopeSupported === false;
   const scopeUnavailableText = 'Configured but inactive: this browser package cannot safely enforce selected-site scope. Switch to All websites to activate the network rules.';
-  byId('protection-ads-status').textContent = !adsConfigured
-    ? 'Off. No ads/tracker rules from this category are active.'
-    : active.adsAndTrackers ? `Active in ${selectedScope ? `${protection?.protectedSiteCount ?? 0} selected website(s)` : 'all websites'}. Reload pages to re-request resources under these rules.`
+  byId('protection-ads-status').textContent = active.adsAndTrackers ? `Active in ${selectedScope ? `${protection?.protectedSiteCount ?? 0} selected website(s)` : 'all websites'}. Reload pages to re-request resources under these rules.`
       : scopeUnavailable ? scopeUnavailableText
         : noSitesNeeded ? 'Configured, but add at least one website to activate selected-site protection.' : 'Configured but inactive; check the global switch or engine status.';
-  byId('protection-crypto-status').textContent = !cryptoConfigured
-    ? 'Off. No cryptominer rules from this category are active.'
-    : active.cryptominers ? `Active in ${selectedScope ? `${protection?.protectedSiteCount ?? 0} selected website(s)` : 'all websites'}. Reload pages to re-request resources under these rules.`
+  byId('protection-crypto-status').textContent = active.cryptominers ? `Active in ${selectedScope ? `${protection?.protectedSiteCount ?? 0} selected website(s)` : 'all websites'}. Reload pages to re-request resources under these rules.`
       : scopeUnavailable ? scopeUnavailableText
         : noSitesNeeded ? 'Configured, but add at least one website to activate selected-site protection.' : 'Configured but inactive; check the global switch or engine status.';
 
@@ -224,20 +219,10 @@ function renderProtection() {
       : !state?.globalEnabled ? 'The global LocalCache switch is off; protection categories are configured but inactive.'
         : state?.currentSitePaused ? 'Protection is paused for this website. Other selected websites remain protected.'
           : activeCount ? `The selected packaged network rulesets are active in ${selectedScope ? 'your selected website scope' : 'all websites'}.`
-            : 'No network protection category is enabled. Enable only the categories you want.');
+            : 'Packaged network rules are configured, but this browser has not activated their required permission or scope.');
   renderProtectedSites();
 }
 
-async function setProtectionCategory(category, enabled, input) {
-  const result = await sendMessage({ type: COMMANDS.SET_PROTECTION_CATEGORY, category, enabled });
-  if (!result?.ok) {
-    input.checked = !enabled;
-    byId('protection-feedback').textContent = result?.error ?? 'Could not update protection settings.';
-    return;
-  }
-  byId('protection-feedback').textContent = `${category === 'adsAndTrackers' ? 'Ads & trackers' : 'Cryptominer'} protection ${enabled ? 'enabled' : 'disabled'}.`;
-  await refresh();
-}
 
 
 const MAX_BACKUP_FILE_BYTES = 12 * 1024 * 1024;
@@ -625,8 +610,7 @@ function buildFilterSourceItem(source) {
       const pattern = `${url.origin}/*`;
       const hasPermission = await browserApi.permissions.contains({ origins: [pattern] });
       if (!hasPermission) {
-        const granted = await browserApi.permissions.request({ origins: [pattern] });
-        if (!granted) throw new Error(`Permission to fetch ${url.hostname} was not granted.`);
+        throw new Error(`LocalCache does not have permission for ${url.hostname}. Review the combined supported-permissions request in Settings before updating this source.`);
       }
       const result = await sendMessage({ type: COMMANDS.FILTER_UPDATE_SOURCE, id: source.id });
       if (!result?.ok) throw new Error(result?.error ?? 'Could not update filter source.');
@@ -680,8 +664,8 @@ function buildFilterSourceItem(source) {
     scheduleInterval.disabled = true;
     try {
       if (enabled) {
-        const granted = await browserApi.permissions.request({ permissions: ['alarms'] });
-        if (!granted) throw new Error('The optional alarms permission was not granted; automatic updates remain off.');
+        const granted = await browserApi.permissions.contains({ permissions: ['alarms'] });
+        if (!granted) throw new Error('The alarms permission is missing. Review the combined supported-permissions request in Settings; no separate permission prompt is shown here.');
       }
       const result = await sendMessage({
         type: COMMANDS.FILTER_SET_SOURCE_SCHEDULE,
@@ -718,28 +702,20 @@ function inputInputsPlaceholder(input, key) {
 function renderLearning(learning) {
   if (!learning) return;
   renderLearningBriefing(learning);
-  byId('learning-enabled').checked = learning.enabled === true;
-  byId('learning-auto-enroll').checked = learning.autoEnroll === true;
   const enabledSites = learning.sites.filter((site) => site.enabled);
   const totalObservations = learning.sites.reduce((total, site) => total + site.dailyVisits.reduce((sum, item) => sum + item.count, 0), 0);
-  byId('learning-status-pill').textContent = learning.enabled ? 'ON · OBSERVE ONLY' : 'OFF';
-  byId('learning-status-pill').className = `status-pill ${learning.enabled ? 'status-success' : 'status-neutral'}`;
+  byId('learning-status-pill').textContent = 'ON · OBSERVE ONLY';
+  byId('learning-status-pill').className = 'status-pill status-success';
   const accessReady = state?.clickObservationEnabled === true;
-  byId('learning-status').textContent = !learning.enabled
-    ? 'Learning is off. No new observations are collected.'
-    : !accessReady
-      ? 'Learning is enabled, but website/navigation access is not ready. It will not request permission automatically; enable it in Settings & privacy if you choose.'
+  byId('learning-status').textContent = !accessReady
+      ? 'Learning is ready but inactive until website and navigation permissions are granted. Use the consolidated permission request in Settings.'
       : `${enabledSites.length} website(s) enrolled · ${totalObservations.toLocaleString()} approximate daily observations stored · observation only.`;
 
-  const autoEnrollStatus = !learning.autoEnroll
-    ? 'Automatic enrollment is OFF. Websites are added only when you choose Add current website.'
-    : !learning.enabled
-      ? 'Automatic enrollment is ON but inactive while Local learning is OFF.'
-      : !accessReady
-        ? 'Automatic enrollment is ON but inactive until you separately grant website and navigation access in Settings & privacy. No permission prompt will be opened automatically.'
-        : learning.sites.length >= 50
-          ? 'Automatic enrollment is ON. The 50-site limit is full; remove a site to make room for another.'
-          : 'Automatic enrollment is active. Eligible sites are added after a normal top-level visit; browser history is never read and open tabs are never enumerated.';
+  const autoEnrollStatus = !accessReady
+    ? 'Automatic enrollment becomes active as soon as the consolidated website and navigation permissions are granted.'
+    : learning.sites.length >= 50
+      ? 'Automatic enrollment is active. The 50-site limit is full; remove a site to make room for another.'
+      : 'Automatic enrollment is active for eligible sites after a normal top-level visit; browser history is never read and open tabs are never enumerated.';
   byId('learning-auto-enroll-status').textContent = autoEnrollStatus;
 
   const currentHost = state?.currentSite ?? null;
@@ -757,7 +733,7 @@ function renderLearning(learning) {
   if (!learning.sites.length) {
     const empty = document.createElement('p');
     empty.className = 'muted small';
-    empty.textContent = learning.autoEnroll ? 'No websites enrolled yet. Eligible websites will be added after you visit them while Local learning and site access are active.' : 'No websites enrolled. Add a website manually or enable automatic enrollment above.';
+    empty.textContent = 'No websites enrolled yet. Eligible websites will be added after normal top-level visits when the required permissions are available.';
     list.append(empty);
     renderBehaviorLearning(learning);
     return;
@@ -1004,23 +980,7 @@ async function refreshLearning() {
   renderLearning(result.learning);
 }
 
-async function setLearningEnabled(enabled) {
-  const result = await sendMessage({ type: COMMANDS.LEARNING_SET_ENABLED, enabled });
-  if (!result?.ok) throw new Error(result?.error ?? 'Could not update learning settings.');
-  byId('learning-feedback').textContent = enabled
-    ? 'Local learning enabled. Only enrolled sites are observed; automatic enrollment remains a separate setting.'
-    : 'Local learning disabled. Existing observations are retained until you remove them or clear learning data.';
-  await refreshLearning();
-}
 
-async function setLearningAutoEnroll(enabled) {
-  const result = await sendMessage({ type: COMMANDS.LEARNING_SET_AUTO_ENROLL, enabled });
-  if (!result?.ok) throw new Error(result?.error ?? 'Could not update automatic enrollment.');
-  byId('learning-feedback').textContent = enabled
-    ? 'Automatic enrollment enabled. Eligible sites are added only after a normal top-level visit, while Local learning and existing site access are active.'
-    : 'Automatic enrollment disabled. Existing enrolled sites and their learning data are unchanged.';
-  await refreshLearning();
-}
 
 async function refreshFilterSources() {
   const list = byId('filter-source-list');
@@ -1037,12 +997,10 @@ async function refreshFilterSources() {
   for (const source of response.sources) list.append(buildFilterSourceItem(source));
 }
 
-async function requestFilterSourcePermission(rawUrl) {
+async function hasFilterSourcePermission(rawUrl) {
   const url = validateFilterSourceUrl(rawUrl);
   const pattern = `https://${url.hostname}/*`;
-  const existing = await browserApi.permissions.contains({ origins: [pattern] });
-  if (existing) return true;
-  return browserApi.permissions.request({ origins: [pattern] });
+  return browserApi.permissions.contains({ origins: [pattern] });
 }
 
 async function addFilterSource() {
@@ -1058,12 +1016,12 @@ async function addFilterSource() {
     licenseUrl: byId('filter-source-license-url').value.trim()
   };
   button.disabled = true;
-  byId('filter-source-feedback').textContent = 'Checking the source and requesting its HTTPS permission…';
+  byId('filter-source-feedback').textContent = 'Checking the source against granted website access…';
   try {
     validateFilterMetadataUrl(details.publisherUrl, 'Publisher URL');
     validateFilterMetadataUrl(details.licenseUrl, 'Licence URL');
-    const granted = await requestFilterSourcePermission(url);
-    if (!granted) throw new Error('Permission to fetch this filter source was not granted.');
+    const granted = await hasFilterSourcePermission(url);
+    if (!granted) throw new Error('LocalCache does not have permission for this source host. Review the combined supported-permissions request in Settings.');
     const result = await sendMessage({ type: COMMANDS.FILTER_ADD_SOURCE, url, ...(name ? { name } : {}), details });
     if (!result?.ok) throw new Error(result?.error ?? 'Could not add this filter source.');
     input.value = '';
@@ -1144,42 +1102,49 @@ function closeFirstRunSetup() {
   window.history.replaceState({}, '', url);
 }
 
-async function enableRecommendedSetup() {
-  const button = byId('recommended-setup');
-  const status = byId('recommended-setup-status');
+function getDeclaredOptionalPermissions() {
+  const manifest = browserApi.runtime.getManifest();
+  const rawPermissions = manifest.optional_permissions ?? [];
+  const isOrigin = (value) => typeof value === 'string' && /^(https?|file):\/\//i.test(value);
+  const permissions = [...new Set(rawPermissions.filter((value) => !isOrigin(value)))];
+  const origins = [...new Set([...(manifest.optional_host_permissions ?? []), ...rawPermissions.filter(isOrigin)])];
+  return { permissions, origins };
+}
+
+async function requestSupportedPermissions(statusElement, button) {
+  const request = getDeclaredOptionalPermissions();
+  if (!request.permissions.length && !request.origins.length) {
+    statusElement.textContent = 'This browser package declares no optional permissions. Supported features are already at their package capability level.';
+    return;
+  }
   button.disabled = true;
-  status.textContent = 'Requesting the website and service permissions from your browser…';
+  statusElement.textContent = 'Opening the browser permission request for all supported optional capabilities…';
   try {
-    // This request must be made directly during the button click gesture.
-    // It combines the optional permissions and host origins into one browser prompt.
-    const granted = await browserApi.permissions.request({
-      permissions: ['webNavigation', 'alarms'],
-      origins: ['http://*/*', 'https://*/*']
-    });
-    if (!granted) {
-      status.textContent = 'Permission was declined. No LocalCache service settings were changed.';
-      return;
-    }
-    const hasAllAccess = await browserApi.permissions.contains({
-      permissions: ['webNavigation', 'alarms'],
-      origins: ['http://*/*', 'https://*/*']
-    });
-    if (!hasAllAccess) {
-      status.textContent = 'Your browser did not grant every requested permission. No LocalCache service settings were changed.';
-      return;
-    }
-    status.textContent = 'Applying the recommended service settings…';
-    const result = await sendMessage({ type: COMMANDS.ENABLE_RECOMMENDED_SETUP });
-    if (!result?.ok) throw new Error(result?.error ?? 'Recommended setup could not be completed.');
-    status.textContent = 'Recommended setup is active: starter protection covers all websites, and local learning, auto-enrollment and click intelligence are enabled. You can change each service separately in the dashboard.';
-    button.textContent = 'Recommended setup enabled';
-    closeFirstRunSetup();
+    // This is the only broad optional-permission prompt. It is invoked directly
+    // from the user's click, before any asynchronous permission preflight.
+    await browserApi.permissions.request(request);
+    const [hasAll, hasHostAccess, hasNavigationAccess] = await Promise.all([
+      browserApi.permissions.contains(request),
+      browserApi.permissions.contains({ origins: ['http://*/*', 'https://*/*'] }),
+      browserApi.permissions.contains({ permissions: ['webNavigation'] })
+    ]);
+    await sendMessage({ type: COMMANDS.SYNC_SITE_ACCESS }).catch(() => null);
     await refresh();
+    await refreshLearning();
+    const granted = request.permissions.length + request.origins.length;
+    statusElement.textContent = hasAll
+      ? `All ${granted} declared permission item(s) are granted. Supported services have been reconciled automatically.`
+      : `Partial permission grant. Website access: ${hasHostAccess ? 'granted' : 'missing'}; navigation access: ${hasNavigationAccess ? 'granted' : 'missing'}. Unavailable services remain inactive; review grants in browser extension settings.`;
+    if (hasAll) closeFirstRunSetup();
   } catch (error) {
-    status.textContent = `${error.message} Any permissions already granted remain under your control in extension settings.`;
+    statusElement.textContent = `${error.message} Any permissions already granted remain in browser extension settings.`;
   } finally {
     button.disabled = false;
   }
+}
+
+function enableRecommendedSetup() {
+  return requestSupportedPermissions(byId('recommended-setup-status'), byId('recommended-setup'));
 }
 
 if (welcomeMode) {
@@ -1187,7 +1152,6 @@ if (welcomeMode) {
   showView('overview');
 }
 byId('recommended-setup').addEventListener('click', () => enableRecommendedSetup());
-byId('setup-later').addEventListener('click', () => closeFirstRunSetup());
 
 for (const button of document.querySelectorAll('.nav-item[data-view]')) {
   button.addEventListener('click', () => showView(button.dataset.view));
@@ -1223,9 +1187,7 @@ byId('popup-protection-mode').addEventListener('change', async (event) => {
   event.currentTarget.disabled = true;
   try {
     if (mode !== 'off' && !state?.popupProtection?.hasNavigationAccess) {
-      if (state?.popupProtection?.supported === false) throw new Error('Popup navigation APIs are unavailable in this browser package.');
-      const granted = await browserApi.permissions.request({ permissions: ['webNavigation'] });
-      if (!granted) throw new Error('The optional webNavigation permission was not granted. Popup protection remains unchanged.');
+      throw new Error('Review the consolidated optional permissions in Settings before enabling popup enforcement.');
     }
     const result = await sendMessage({ type: COMMANDS.SET_POPUP_MODE, mode });
     if (!result?.ok) throw new Error(result?.error ?? 'Could not update popup protection.');
@@ -1233,7 +1195,7 @@ byId('popup-protection-mode').addEventListener('change', async (event) => {
     await refresh();
   } catch (error) {
     status.textContent = error.message;
-    event.currentTarget.value = state?.preferences?.popupProtectionMode ?? 'off';
+    event.currentTarget.value = state?.preferences?.popupProtectionMode ?? 'enforce';
   } finally {
     event.currentTarget.disabled = false;
   }
@@ -1277,37 +1239,13 @@ byId('protect-current-site').addEventListener('click', async () => {
   }
 });
 
-byId('grant-site-access').addEventListener('click', async () => {
-  try {
-    const granted = await browserApi.permissions.request({
-      permissions: ['webNavigation'],
-      origins: ['http://*/*', 'https://*/*']
-    });
-    if (granted) {
-      const sync = await sendMessage({ type: COMMANDS.SYNC_SITE_ACCESS });
-      if (!sync?.ok || !sync.registered) throw new Error(sync?.error ?? 'Website access was granted, but the observer could not be registered.');
-      await refresh();
-    } else byId('host-access-status').textContent = 'Permission not granted.';
-  } catch (error) {
-    byId('host-access-status').textContent = error.message;
-  }
+byId('grant-site-access').addEventListener('click', () => {
+  const button = byId('grant-site-access');
+  return requestSupportedPermissions(byId('host-access-status'), button);
 });
 
 byId('global-preference').addEventListener('change', (event) => setGlobal(event.currentTarget.checked).catch((error) => console.error(error)));
 byId('global-toggle').addEventListener('click', () => setGlobal(!state?.globalEnabled).catch((error) => console.error(error)));
-
-byId('protection-ads-toggle').addEventListener('change', (event) => {
-  setProtectionCategory('adsAndTrackers', event.currentTarget.checked, event.currentTarget).catch((error) => {
-    event.currentTarget.checked = !event.currentTarget.checked;
-    byId('protection-feedback').textContent = error.message;
-  });
-});
-byId('protection-crypto-toggle').addEventListener('change', (event) => {
-  setProtectionCategory('cryptominers', event.currentTarget.checked, event.currentTarget).catch((error) => {
-    event.currentTarget.checked = !event.currentTarget.checked;
-    byId('protection-feedback').textContent = error.message;
-  });
-});
 
 
 byId('install-code-reveal').addEventListener('click', () => revealInstallCode());
@@ -1319,19 +1257,6 @@ byId('backup-file').addEventListener('change', (event) => {
 });
 byId('backup-restore').addEventListener('click', () => restoreLocalCacheProfile());
 
-byId('learning-enabled').addEventListener('change', (event) => {
-  setLearningEnabled(event.currentTarget.checked).catch((error) => {
-    event.currentTarget.checked = !event.currentTarget.checked;
-    byId('learning-feedback').textContent = error.message;
-  });
-});
-
-byId('learning-auto-enroll').addEventListener('change', (event) => {
-  setLearningAutoEnroll(event.currentTarget.checked).catch((error) => {
-    event.currentTarget.checked = !event.currentTarget.checked;
-    byId('learning-feedback').textContent = error.message;
-  });
-});
 byId('learning-add-current').addEventListener('click', async () => {
   if (!state?.currentSite || sourceTabId === null || !state.clickObservationEnabled) return;
   const button = byId('learning-add-current');
@@ -1339,7 +1264,7 @@ byId('learning-add-current').addEventListener('click', async () => {
   try {
     const result = await sendMessage({ type: COMMANDS.LEARNING_SET_SITE, hostname: state.currentSite, enabled: true });
     if (!result?.ok) throw new Error(result?.error ?? 'Could not enroll this website.');
-    byId('learning-feedback').textContent = `${state.currentSite} enrolled. Learning remains subject to the global switch.`;
+    byId('learning-feedback').textContent = `${state.currentSite} enrolled. Collection remains limited to eligible ordinary websites and granted permissions.`;
     await refreshLearning();
   } catch (error) {
     byId('learning-feedback').textContent = error.message;
@@ -1367,7 +1292,7 @@ byId('learning-clear').addEventListener('click', async () => {
   try {
     const result = await sendMessage({ type: COMMANDS.LEARNING_CLEAR });
     if (!result?.ok) throw new Error(result?.error ?? 'Could not clear learning data.');
-    byId('learning-feedback').textContent = 'All learning settings and observations were cleared. Learning is off again.';
+    byId('learning-feedback').textContent = 'All learning observations and enrolled sites were cleared. Permission-derived learning and eligible-site enrollment remain ready for future visits.';
     await refreshLearning();
   } catch (error) {
     byId('learning-feedback').textContent = error.message;
@@ -1376,6 +1301,7 @@ byId('learning-clear').addEventListener('click', async () => {
   }
 });
 
+document.addEventListener('localcache-open-settings', () => showView('settings'));
 byId('filter-source-add').addEventListener('click', () => addFilterSource());
 byId('matched-rules-check').addEventListener('click', () => checkMatchedRules());
 

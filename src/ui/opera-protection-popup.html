@@ -10,13 +10,13 @@
 <body>
   <h1>LocalCache</h1><div class="muted">Opera network protection · MV2 local test adapter</div>
   <div class="notice">The Opera adapter uses optional webRequest permissions and applies rules to <b>all websites</b>. It is not a selected-site mode. Only grant access if you agree to this broader scope.</div>
-  <button class="btn" id="grant">Grant all-sites network access</button>
-  <div class="row"><label for="ads"><strong>Ads & trackers</strong><span class="muted">Starter ad-network and popunder rules</span></label><input id="ads" type="checkbox"></div>
-  <div class="row"><label for="miners"><strong>Cryptominer protection</strong><span class="muted">Known miner domains and script paths</span></label><input id="miners" type="checkbox"></div>
+  <button class="btn" id="grant">Grant all supported permissions</button>
+  <div class="row"><strong>Ads & trackers</strong><span class="muted">Starter ad-network rules · active by default after permission grant</span></div>
+  <div class="row"><strong>Cryptominer protection</strong><span class="muted">Known miner domains and script paths · active by default after permission grant</span></div>
   <div class="row"><label for="global"><strong>LocalCache protection</strong><span class="muted">Master switch</span></label><input id="global" type="checkbox" checked></div>
   <hr><h2 style="font-size:15px">Popup protection</h2>
-  <label class="muted" for="popup-mode">Mode</label><select id="popup-mode"><option value="off">Off</option><option value="observe">Observe only</option><option value="enforce">Enforce my rules</option></select>
-  <button class="btn secondary" id="popup-permission">Enable popup navigation access</button>
+  <label class="muted" for="popup-mode">Mode</label><select id="popup-mode"><option value="off">Off</option><option value="enforce">Enforce my rules</option></select>
+  
   <p class="muted">Enforcement closes only destinations you explicitly block. Unknown popups remain open. Opera's adapter does not yet perform exact-click duplicate classification.</p>
   <label class="muted" for="popup-block-input">Block destination domain</label><input id="popup-block-input" type="text" placeholder="unwanted.example"><button class="btn secondary" id="popup-block-add">Add block domain</button><div id="popup-block-list"></div>
   <label class="muted" for="popup-allow-input">Allow destination domain</label><input id="popup-allow-input" type="text" placeholder="login.example.com"><button class="btn secondary" id="popup-allow-add">Add allow domain</button><div id="popup-allow-list"></div>

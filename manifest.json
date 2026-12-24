@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "LocalCache Next",
   "short_name": "LocalCache",
-  "version": "1.0.0",
-  "description": "Local-first browsing protection with optional popup controls, encrypted learning and a persistent, verifiable download engine.",
+  "version": "1.0.1",
+  "description": "Local-first browsing protection with popup controls, encrypted learning and a persistent download engine.",
   "minimum_chrome_version": "121",
   "permissions": [
     "storage",
@@ -66,5 +66,5 @@
       }
     ]
   },
-  "version_name": "1.0.0 Browser Acceptance Release"
+  "version_name": "1.0.1 Permission-Driven Activation"
 }

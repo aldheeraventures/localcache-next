@@ -17,9 +17,9 @@ test('domain rules match the exact hostname and subdomains, not lookalike suffix
   assert.equal(popupDomainMatches('evil-example.com', ['example.com']), false);
 });
 
-test('off and observe modes never close unknown destinations', () => {
+test('off mode allows unknown destinations and observe-only is no longer a policy mode', () => {
   assert.equal(decidePopupAction({ mode: 'off', destinationUrl: 'https://bad.example' }).action, 'allow');
-  assert.equal(decidePopupAction({ mode: 'observe', destinationUrl: 'https://bad.example' }).action, 'observe');
+  assert.equal(decidePopupAction({ mode: 'observe', destinationUrl: 'https://bad.example' }).action, 'allow');
 });
 
 test('enforce mode closes explicit blocked domains and their subdomains', () => {

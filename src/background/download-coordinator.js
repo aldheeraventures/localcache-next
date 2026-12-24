@@ -13,7 +13,6 @@ import {
 } from '../protection/download-queue.js';
 import { IncrementalSha256 } from '../protection/download-digest.js';
 
-export const DOWNLOAD_SETTINGS_KEY = 'localcache.next.download-settings.v1';
 export const DOWNLOAD_QUEUE_ALARM = 'localcache-next-download-queue-recovery';
 const HOST_PERMISSION_SCHEMES = new Set(['http:', 'https:']);
 const WEB_REQUEST_FILTER = { urls: ['http://*/*', 'https://*/*'] };
@@ -41,15 +40,6 @@ export async function hasStorageBudget(requiredBytes, storageManager = globalThi
 
 function safeError(error) {
   return String(error?.message ?? 'The download could not be completed.').replace(/https?:\/\/[^\s]+/gi, '[URL]').slice(0, 240);
-}
-
-async function readStorage(storage, key, runtime) {
-  const result = await callWebExtensionMethod(storage, 'get', [key], runtime);
-  return result?.[key] ?? null;
-}
-
-async function writeStorage(storage, value, runtime) {
-  await callWebExtensionMethod(storage, 'set', [value], runtime);
 }
 
 export class DownloadCoordinator {
@@ -82,8 +72,18 @@ export class DownloadCoordinator {
   }
 
   async getSettings() {
-    const stored = await readStorage(this.api.storage.local, DOWNLOAD_SETTINGS_KEY, this.api.runtime);
-    return { interceptionEnabled: stored?.interceptionEnabled === true };
+    // Exact-click adoption is a capability, not a second user opt-in. It becomes
+    // active only when the complete permission/API contract is available.
+    const [permissions, hostAccess] = await Promise.all([
+      this.hasPermission({ permissions: ['downloads', 'alarms', 'webRequest'] }),
+      this.hasPermission({ origins: ['http://*/*', 'https://*/*'] })
+    ]);
+    const supported = typeof this.api.downloads?.pause === 'function'
+      && typeof this.api.downloads?.resume === 'function'
+      && typeof this.api.webRequest?.onBeforeRequest?.addListener === 'function'
+      && typeof this.api.webRequest?.onBeforeRedirect?.addListener === 'function'
+      && typeof this.api.alarms?.create === 'function';
+    return { interceptionEnabled: permissions && hostAccess && supported };
   }
 
   async hasPermission(request) {
@@ -107,6 +107,7 @@ export class DownloadCoordinator {
     }
     const settings = await this.getSettings().catch(() => ({ interceptionEnabled: false }));
     if (settings.interceptionEnabled && hasDownloads) this.attachWebRequestEvents();
+    else this.detachWebRequestEvents();
     if (!this.attached.alarms && this.api.alarms?.onAlarm?.addListener) {
       try {
         this.api.alarms.onAlarm.addListener(this.onAlarm);
@@ -142,21 +143,15 @@ export class DownloadCoordinator {
   async onPermissionsChanged() {
     await this.attachEvents();
     const settings = await this.getSettings();
-    const canObserve = await this.hasPermission({ permissions: ['downloads', 'alarms', 'webRequest'] })
-      && await this.hasPermission({ origins: ['http://*/*', 'https://*/*'] })
-      && typeof this.api.downloads?.pause === 'function' && typeof this.api.downloads?.resume === 'function'
-      && typeof this.api.webRequest?.onBeforeRequest?.addListener === 'function'
-      && typeof this.api.webRequest?.onBeforeRedirect?.addListener === 'function'
-      && typeof this.api.alarms?.create === 'function';
-    if (settings.interceptionEnabled && canObserve) this.attachWebRequestEvents();
-    else if (settings.interceptionEnabled && !canObserve) {
+    if (settings.interceptionEnabled) this.attachWebRequestEvents();
+    else {
       this.detachWebRequestEvents();
-      await writeStorage(this.api.storage.local, { [DOWNLOAD_SETTINGS_KEY]: { interceptionEnabled: false } }, this.api.runtime);
       this.clicks.clear();
       this.pendingNativeDownloads.clear();
     }
     await this.ensureAlarm();
     await this.recoverAndPump();
+    return { interceptionEnabled: settings.interceptionEnabled && this.attached.webRequest };
   }
 
   async ensureRecoveredState() {
@@ -246,7 +241,7 @@ export class DownloadCoordinator {
     ]);
     return {
       items,
-      interceptionEnabled: settings.interceptionEnabled,
+      interceptionEnabled: settings.interceptionEnabled && this.attached.webRequest,
       interceptionAvailable: typeof this.api.downloads?.pause === 'function'
         && typeof this.api.downloads?.resume === 'function'
         && typeof this.api.webRequest?.onBeforeRequest?.addListener === 'function'
@@ -257,27 +252,6 @@ export class DownloadCoordinator {
     };
   }
 
-  async setInterception(enabled) {
-    if (enabled !== true && enabled !== false) throw new Error('The download-interception setting must be boolean.');
-    if (enabled) {
-      const hasAll = await this.hasPermission({ permissions: ['downloads', 'alarms', 'webRequest'] })
-        && await this.hasPermission({ origins: ['http://*/*', 'https://*/*'] });
-      if (!hasAll) throw new Error('Grant Downloads, alarms, webRequest and HTTP/HTTPS website access from the explicit Enable interception button first.');
-      if (typeof this.api.downloads?.pause !== 'function' || typeof this.api.downloads?.resume !== 'function'
-        || typeof this.api.webRequest?.onBeforeRequest?.addListener !== 'function'
-        || typeof this.api.webRequest?.onBeforeRedirect?.addListener !== 'function'
-        || typeof this.api.alarms?.create !== 'function') {
-        throw new Error('This browser does not expose the pause/resume, redirect-observation and recovery APIs needed for safe interception. Native downloads remain unchanged.');
-      }
-      if (!this.attachWebRequestEvents()) throw new Error('The browser denied the webRequest observer. Interception remains disabled.');
-    } else {
-      this.detachWebRequestEvents();
-      this.clicks.clear();
-      this.pendingNativeDownloads.clear();
-    }
-    await writeStorage(this.api.storage.local, { [DOWNLOAD_SETTINGS_KEY]: { interceptionEnabled: enabled } }, this.api.runtime);
-    return this.getState();
-  }
 
   withHandoffLock(operation) {
     const run = this.handoffQueue.then(operation);
@@ -792,15 +766,7 @@ export class DownloadCoordinator {
       case 'download:queue-get': return { ok: true, state: await this.getState() };
       case 'download:observer-status': {
         const settings = await this.getSettings();
-        const [permissions, hostAccess] = await Promise.all([
-          this.hasPermission({ permissions: ['downloads', 'alarms', 'webRequest'] }),
-          this.hasPermission({ origins: ['http://*/*', 'https://*/*'] })
-        ]);
-        const supported = typeof this.api.downloads?.pause === 'function' && typeof this.api.downloads?.resume === 'function'
-          && typeof this.api.webRequest?.onBeforeRequest?.addListener === 'function'
-          && typeof this.api.webRequest?.onBeforeRedirect?.addListener === 'function'
-          && typeof this.api.alarms?.create === 'function';
-        return { ok: true, enabled: settings.interceptionEnabled && permissions && hostAccess && supported };
+        return { ok: true, enabled: settings.interceptionEnabled && this.attached.webRequest };
       }
       case 'download:queue-add': return this.addManual(message);
       case 'download:queue-refresh-url': return this.refreshUrl(message);
@@ -809,7 +775,6 @@ export class DownloadCoordinator {
       case 'download:queue-native-fallback': return this.useNativeFallback(message.id);
       case 'download:queue-cancel': return this.cancel(message.id);
       case 'download:queue-saved': return this.markSaved(message.id, message.sha256);
-      case 'download:interception-set': return { ok: true, state: await this.setInterception(message.enabled) };
       case 'download:record-click': return this.recordClick(message, sender);
       default: return null;
     }

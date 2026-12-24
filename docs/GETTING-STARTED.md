@@ -1,33 +1,30 @@
 # Getting started
 
-## Requirements
+LocalCache Next 1.0.1 is a browser-acceptance build, not a production-certified release. Automated validation does not replace real-browser testing.
 
-- Node.js 20 or newer.
-- A supported browser with extension developer mode enabled.
+## Build from source
 
-## Build LocalCache Next
+1. Install Node.js 20 or newer.
+2. Clone the repository.
+3. Run `npm run verify`.
+4. Find generated browser packages under `dist/`.
 
-Clone the repository and run the verification and build commands:
+## Browser testing
 
-```sh
-git clone https://github.com/aldheeraventures/localcache-next.git
-cd localcache-next
-npm run verify
-npm run build
-```
+Use a separate browser profile for each target. Keep any existing known-good LocalCache installation unchanged. Install the package built for the exact browser target; do not infer compatibility from another browser.
 
-The generated browser packages are placed under `dist/`. Select the package built for your browser.
+Safari packages require Apple app/Xcode packaging. Firefox Android is an experimental target.
 
-## Install an unpacked build
+## Permissions
 
-1. Open your browser's extensions page.
-2. Enable its extension developer mode.
-3. Choose the option to load an unpacked extension.
-4. Select the appropriate browser package generated under `dist/`.
-5. Review the requested permissions before granting them.
+On first run, open the dashboard and use **Grant supported permissions**. The browser receives one combined request for the optional permissions declared by that browser package. Each implemented service activates automatically when all of its required permissions and APIs are available. A partial grant activates only eligible services; review missing permissions in Settings and the browser's extension settings. The toolbar popup, download manager and filter-source actions do not issue separate permission requests.
 
-Browser installation procedures and API capabilities differ. Safari builds require the appropriate Apple app packaging workflow.
+Permission revocation stops dependent capabilities and a restored grant triggers reconciliation. User-facing policy controls remain available, including the LocalCache master pause, site exclusions, protection scope, popup Off mode, filter-source review and download-job actions.
+
+## Feature scope
+
+This release includes network protection, conservative popup controls, reviewed custom filter sources, encrypted local learning and profile portability, and the persistent Downloads workflow. Smart caching, adaptive optimization, predictive DNS, performance measurement, website technology profiling, website error diagnosis, page repair/undo, query cleaning, complete cosmetic/scriptlet filtering and learning-driven automatic enforcement are not included in 1.0.1.
 
 ## Report a problem
 
-Use the repository's issue tracker for reproducible bugs and user-facing feature requests. Include your browser and version, operating system, steps to reproduce, expected behavior and actual behavior. Remove passwords, tokens, cookies and private browsing data before sharing diagnostic information.
+Include browser/version, operating system, extension version, permissions granted, exact reproduction steps, expected and actual behavior, and relevant logs or screenshots. Remove tokens, cookies, private URLs and personal browsing information before sharing evidence.

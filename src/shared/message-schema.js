@@ -43,15 +43,10 @@ export function validateMessage(message) {
         ? { ok: true }
         : { ok: false, error: 'This command does not accept additional fields.' };
 
-    case COMMANDS.ENABLE_RECOMMENDED_SETUP:
-      return Object.keys(message).length === 1
-        ? { ok: true }
-        : { ok: false, error: 'Recommended setup does not accept additional fields.' };
-
     case COMMANDS.SET_POPUP_MODE:
-      return ['off', 'observe', 'enforce'].includes(message.mode)
+      return ['off', 'enforce'].includes(message.mode)
         && Object.keys(message).every((key) => ['type', 'mode'].includes(key))
-        ? { ok: true } : { ok: false, error: 'Popup protection mode must be off, observe or enforce.' };
+        ? { ok: true } : { ok: false, error: 'Popup protection mode must be off or enforce.' };
 
     case COMMANDS.SET_POPUP_DOMAIN_RULE:
       return isHostname(message.hostname)
@@ -79,13 +74,6 @@ export function validateMessage(message) {
       return isHostname(message.hostname)
         && Object.keys(message).every((key) => ['type', 'hostname'].includes(key))
         ? { ok: true } : { ok: false, error: 'A valid protected website hostname is required.' };
-
-    case COMMANDS.SET_PROTECTION_CATEGORY:
-      return ['adsAndTrackers', 'cryptominers'].includes(message.category)
-        && typeof message.enabled === 'boolean'
-        && Object.keys(message).every((key) => ['type', 'category', 'enabled'].includes(key))
-        ? { ok: true }
-        : { ok: false, error: 'A supported protection category and boolean enabled value are required.' };
 
     case COMMANDS.SET_SITE_ENABLED:
       return isHostname(message.hostname)
@@ -137,16 +125,6 @@ export function validateMessage(message) {
         && Object.keys(message).every((key) => ['type', 'sourceTabId'].includes(key))
         ? { ok: true } : { ok: false, error: 'A valid source tab ID is required for diagnostics.' };
 
-
-    case COMMANDS.LEARNING_SET_ENABLED:
-      return typeof message.enabled === 'boolean'
-        && Object.keys(message).every((key) => ['type', 'enabled'].includes(key))
-        ? { ok: true } : { ok: false, error: 'Learning enabled state must be a boolean.' };
-
-    case COMMANDS.LEARNING_SET_AUTO_ENROLL:
-      return typeof message.enabled === 'boolean'
-        && Object.keys(message).every((key) => ['type', 'enabled'].includes(key))
-        ? { ok: true } : { ok: false, error: 'Automatic website enrollment state must be a boolean.' };
 
     case COMMANDS.LEARNING_SET_SITE:
       return isHostname(message.hostname)
@@ -213,11 +191,6 @@ export function validateMessage(message) {
         && typeof message.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(message.sha256)
         && Object.keys(message).every((key) => ['type', 'id', 'sha256'].includes(key))
         ? { ok: true } : { ok: false, error: 'A valid job ID and verified SHA-256 value are required.' };
-
-    case COMMANDS.DOWNLOAD_INTERCEPTION_SET:
-      return typeof message.enabled === 'boolean'
-        && Object.keys(message).every((key) => ['type', 'enabled'].includes(key))
-        ? { ok: true } : { ok: false, error: 'The download interception state must be boolean.' };
 
     case COMMANDS.DOWNLOAD_RECORD_CLICK:
       return typeof message.url === 'string' && message.url.length > 0 && message.url.length <= 8_192

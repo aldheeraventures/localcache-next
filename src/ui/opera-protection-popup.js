@@ -1,7 +1,7 @@
 const api = globalThis.browser ?? globalThis.chrome;
 import { normalizePopupHostname } from '../protection/popup-policy.js';
 const byId = (id) => document.getElementById(id);
-let state = { globalEnabled: true, adsEnabled: false, minersEnabled: false, popupProtectionMode: 'observe', popupBlockedDomains: [], popupAllowedDomains: [] };
+let state = { globalEnabled: true, adsEnabled: true, minersEnabled: true, popupProtectionMode: 'enforce', popupBlockedDomains: [], popupAllowedDomains: [] };
 
 function requestPermissions(request) {
   return new Promise((resolve) => api.permissions.request(request, resolve));
@@ -16,20 +16,19 @@ async function render() {
   const result = await send({ type: 'LOCALCACHE_OPERA_GET_STATE' });
   if (!result?.ok) throw new Error(result?.error ?? 'Could not read LocalCache state.');
   state = result.state;
-  byId('ads').checked = state.adsEnabled;
-  byId('miners').checked = state.minersEnabled;
   byId('global').checked = state.globalEnabled;
   byId('popup-mode').value = state.popupProtectionMode;
   byId('popup-mode').disabled = result.protection.popupProtection?.supported === false;
-  byId('popup-permission').disabled = result.protection.popupProtection?.hasNavigationAccess === true;
-  byId('popup-permission').textContent = result.protection.popupProtection?.hasNavigationAccess ? 'Popup navigation access granted' : 'Enable popup navigation access';
   renderDomainList('popup-block-list', state.popupBlockedDomains, 'popupBlockedDomains');
   renderDomainList('popup-allow-list', state.popupAllowedDomains, 'popupAllowedDomains');
   const p = result.protection;
-  byId('grant').disabled = p.permissionsGranted;
-  byId('grant').textContent = p.permissionsGranted ? 'All-sites network access granted' : 'Grant all-sites network access';
+  state.popupNavigationAccess = p.popupProtection?.hasNavigationAccess === true;
+  const setupComplete = p.permissionsGranted && p.popupProtection?.hasNavigationAccess === true
+    && p.downloadPermissionsGranted === true;
+  byId('grant').disabled = setupComplete;
+  byId('grant').textContent = setupComplete ? 'All supported permissions granted' : 'Grant all supported permissions';
   byId('status').textContent = `${p.permissionsGranted
-    ? `${p.activeRuleCount} active bundled rules · Ads & trackers ${p.adsEnabled ? 'on' : 'off'} · Cryptominers ${p.minersEnabled ? 'on' : 'off'}. Third-party-only rules are conservatively skipped in this first adapter.`
+    ? `${p.activeRuleCount} active bundled rules · Ads & trackers on · Cryptominers on. Third-party-only rules are conservatively skipped in this first adapter.`
     : 'Network access has not been granted. Protection rules are inactive.'} ${result.protection.popupProtection?.globalEnabled === false && state.popupProtectionMode !== 'off' ? 'Popup protection is paused by the master switch. ' : ''}${state.popupProtectionMode !== 'off' && result.protection.popupProtection?.finalCommitRecheck === false ? 'This Opera build cannot recheck a final URL after an about:blank popup. ' : ''}`;
 }
 function renderDomainList(containerId, domains, stateKey) {
@@ -70,15 +69,13 @@ byId('grant').addEventListener('click', async () => {
   byId('grant').disabled = true;
   try {
     const granted = await requestPermissions({
-      permissions: ['webRequest', 'webRequestBlocking'],
+      permissions: ['webRequest', 'webRequestBlocking', 'webNavigation', 'downloads', 'alarms'],
       origins: ['http://*/*', 'https://*/*']
     });
-    if (!granted) throw new Error('Opera did not grant all requested network permissions. No protection rules were activated.');
     await render();
+    if (!granted) byId('status').textContent += ' Partial permission grant: each supported service activates only when its complete permission and API requirements are met.';
   } catch (error) { byId('status').textContent = error.message; byId('grant').disabled = false; }
 });
-byId('ads').addEventListener('change', (event) => update('adsEnabled', event.target.checked).catch((error) => { byId('status').textContent = error.message; }));
-byId('miners').addEventListener('change', (event) => update('minersEnabled', event.target.checked).catch((error) => { byId('status').textContent = error.message; }));
 byId('global').addEventListener('change', (event) => update('globalEnabled', event.target.checked).catch((error) => { byId('status').textContent = error.message; }));
 byId('dashboard').addEventListener('click', () => render().catch((error) => { byId('status').textContent = error.message; }));
 byId('open-downloads').addEventListener('click', () => {
@@ -92,22 +89,13 @@ byId('open-downloads').addEventListener('click', () => {
 });
 byId('popup-mode').addEventListener('change', async (event) => {
   try {
-    // Call permissions.request directly in the user gesture. An await on
-    // permissions.contains first can consume the browser's transient gesture.
-    if (event.target.value !== 'off') {
-      const granted = await requestPermissions({ permissions: ['webNavigation'] });
-      if (!granted) throw new Error('webNavigation permission was not granted.');
+    if (event.target.value !== 'off' && !state.popupNavigationAccess) {
+      throw new Error('Grant the consolidated supported permissions first.');
     }
     await update('popupProtectionMode', event.target.value);
   } catch (error) { byId('status').textContent = error.message; event.target.value = state.popupProtectionMode; }
 });
-byId('popup-permission').addEventListener('click', async () => {
-  try {
-    const granted = await requestPermissions({ permissions: ['webNavigation'] });
-    if (!granted) throw new Error('Popup navigation permission was not granted.');
-    await render();
-  } catch (error) { byId('status').textContent = error.message; }
-});
+
 byId('popup-block-add').addEventListener('click', () => addPopupDomain('popup-block-input', 'popupBlockedDomains').catch((error) => { byId('status').textContent = error.message; }));
 byId('popup-allow-add').addEventListener('click', () => addPopupDomain('popup-allow-input', 'popupAllowedDomains').catch((error) => { byId('status').textContent = error.message; }));
 render().catch((error) => { byId('status').textContent = error.message; });

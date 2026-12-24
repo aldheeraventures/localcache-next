@@ -20,7 +20,7 @@ export function initializeDownloadManager(root, api) {
       <div class="downloads-toolbar-actions"><button class="button button-secondary" type="button" data-action="refresh">Refresh</button><button class="button button-secondary" type="button" data-action="folder">Open Downloads folder</button></div>
     </div>
     <div class="notice-panel downloads-permission" data-role="permission-panel">
-      <div class="notice-icon">i</div><div><strong>Enable native download access</strong><p class="muted">LocalCache needs the optional Downloads permission to list, pause, resume, cancel and organize browser downloads. No website access is requested.</p><button class="button button-primary" type="button" data-action="enable">Enable download manager</button></div>
+      <div class="notice-icon">i</div><div><strong>Browser Downloads permission is missing</strong><p class="muted">Native download management activates automatically after the consolidated permission request. Open Settings & privacy to review supported permissions.</p><button class="button button-secondary" type="button" data-action="permissions">Review supported permissions</button></div>
     </div>
     <div class="downloads-url-row" data-role="download-form" hidden><label for="downloads-url"><strong>Start a browser-native download</strong><small>For a direct native transfer, bypassing the LocalCache managed queue.</small></label><div class="downloads-url-controls"><input id="downloads-url" type="url" inputmode="url" placeholder="https://example.com/file.zip" autocomplete="url"><button class="button button-primary" type="button" data-action="start">Start native download</button></div></div>
     <div class="downloads-summary" data-role="summary" aria-live="polite"></div>
@@ -190,12 +190,12 @@ export function initializeDownloadManager(root, api) {
       byRole('permission-panel').hidden = false;
       byRole('permission-panel').querySelector('strong').textContent = 'Native Downloads API unavailable';
       byRole('permission-panel').querySelector('p').textContent = 'This browser target does not expose the Downloads API methods required by LocalCache. Use the browser’s built-in download controls; LocalCache will not request download permissions on this target.';
-      byAction('enable').hidden = true;
+      byAction('permissions').hidden = true;
       feedback('Download management is unavailable in this browser package.');
     } else if (state.hasPermission) {
       feedback(`Connected to this browser’s native download history. Showing at most ${DOWNLOAD_HISTORY_LIMIT} recent items. File names and source hostnames are shown; full URLs and local file paths are not exposed.`);
     } else {
-      feedback('The Downloads permission is optional and has not been granted. LocalCache has not requested website access.');
+      feedback('Native download management is inactive until the Downloads permission is granted through the consolidated setup in Settings & privacy.');
     }
     renderSummary();
     renderList();
@@ -239,19 +239,6 @@ export function initializeDownloadManager(root, api) {
     }
   }
 
-  async function enable() {
-    if (!capabilities.supported) return;
-    byAction('enable').disabled = true;
-    try {
-      const granted = await callWebExtensionMethod(api.permissions, 'request', [{ permissions: ['downloads'] }], api.runtime);
-      if (granted !== true) throw new Error('The Downloads permission was not granted. No download settings were changed.');
-      await refresh();
-    } catch (error) {
-      feedback(error.message);
-    } finally {
-      byAction('enable').disabled = false;
-    }
-  }
 
   async function startDownload() {
     const input = root.querySelector('#downloads-url');
@@ -329,7 +316,7 @@ export function initializeDownloadManager(root, api) {
     const actionButton = event.target.closest('[data-action]');
     if (actionButton && root.contains(actionButton)) {
       const action = actionButton.dataset.action;
-      if (action === 'enable') void enable();
+      if (action === 'permissions') root.dispatchEvent(new CustomEvent('localcache-open-settings', { bubbles: true }));
       else if (action === 'refresh') void refresh();
       else if (action === 'folder') {
         callWebExtensionMethod(api.downloads, 'showDefaultFolder', [], api.runtime)

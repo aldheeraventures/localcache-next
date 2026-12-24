@@ -16,7 +16,7 @@ const storageAdapter = {
 const installIdentity = new InstallIdentityStore({ storageArea: storageAdapter });
 const downloadCoordinator = new DownloadCoordinator({ api, installIdentity });
 const STATE_KEY = 'localcache.opera.network.v1';
-const DEFAULT_STATE = Object.freeze({ globalEnabled: true, adsEnabled: false, minersEnabled: false, popupProtectionMode: 'observe', popupBlockedDomains: [], popupAllowedDomains: [] });
+const DEFAULT_STATE = Object.freeze({ globalEnabled: true, adsEnabled: true, minersEnabled: true, popupProtectionMode: 'enforce', popupBlockedDomains: [], popupAllowedDomains: [] });
 const URL_FILTER = { urls: ['http://*/*', 'https://*/*'] };
 let currentState = { ...DEFAULT_STATE };
 let adsRules = [];
@@ -72,8 +72,7 @@ function onCreatedNavigationTarget(details) {
     blockedDomains: currentState.popupBlockedDomains,
     allowedDomains: currentState.popupAllowedDomains
   });
-  if (decision.action === 'observe') popupSessionStats.observed += 1;
-  if (decision.action !== 'close' || !Number.isInteger(details?.tabId)) return;
+    if (decision.action !== 'close' || !Number.isInteger(details?.tabId)) return;
   try {
     api.tabs.remove(details.tabId, () => {
       if (api.runtime.lastError) return;
@@ -153,8 +152,10 @@ async function reconcile() {
   }) : [];
   syncListener();
   const popupProtection = await reconcilePopupListener();
+  const downloadPermissionsGranted = await downloadObserverAvailable();
   return {
     permissionsGranted: granted,
+    downloadPermissionsGranted,
     supported: webRequestAvailable,
     popupProtection: { ...popupProtection, globalEnabled: currentState.globalEnabled, finalCommitRecheck: typeof api.webNavigation?.onCommitted?.addListener === 'function', mode: currentState.popupProtectionMode, blockedDomainCount: currentState.popupBlockedDomains.length, allowedDomainCount: currentState.popupAllowedDomains.length, session: { ...popupSessionStats } },
     activeRuleCount: activeRules.length,
@@ -173,9 +174,9 @@ function normalizeDomainList(value) {
 async function saveAndReconcile(next) {
   currentState = {
     globalEnabled: next.globalEnabled !== false,
-    adsEnabled: next.adsEnabled === true,
-    minersEnabled: next.minersEnabled === true,
-    popupProtectionMode: ['off', 'observe', 'enforce'].includes(next.popupProtectionMode) ? next.popupProtectionMode : DEFAULT_STATE.popupProtectionMode,
+    adsEnabled: true,
+    minersEnabled: true,
+    popupProtectionMode: next.popupProtectionMode === 'off' ? 'off' : 'enforce',
     popupBlockedDomains: normalizeDomainList(next.popupBlockedDomains),
     popupAllowedDomains: normalizeDomainList(next.popupAllowedDomains)
   };
@@ -188,7 +189,9 @@ async function initialize() {
   const saved = stored && typeof stored === 'object' ? stored : {};
   currentState = {
     ...DEFAULT_STATE, ...saved,
-    popupProtectionMode: ['off', 'observe', 'enforce'].includes(saved.popupProtectionMode) ? saved.popupProtectionMode : DEFAULT_STATE.popupProtectionMode,
+    adsEnabled: true,
+    minersEnabled: true,
+    popupProtectionMode: saved.popupProtectionMode === 'off' ? 'off' : 'enforce',
     popupBlockedDomains: normalizeDomainList(saved.popupBlockedDomains),
     popupAllowedDomains: normalizeDomainList(saved.popupAllowedDomains)
   };
@@ -220,10 +223,9 @@ async function injectDownloadObserver(tabId, tabUrl) {
   } catch { return false; }
 }
 
-async function synchronizeDownloadObserver(enabledOverride = null) {
+async function synchronizeDownloadObserver() {
   const settings = await downloadCoordinator.getSettings();
-  const requested = enabledOverride === null ? settings.interceptionEnabled : enabledOverride === true;
-  const enabled = requested && await downloadObserverAvailable();
+  const enabled = settings.interceptionEnabled && await downloadObserverAvailable();
   const tabs = await callWebExtensionMethod(api.tabs, 'query', [{}], api.runtime).catch(() => []);
   for (const tab of tabs ?? []) {
     if (!Number.isSafeInteger(tab?.id)) continue;
@@ -249,7 +251,7 @@ api.permissions?.onAdded?.addListener(() => {
   initialization = reconcile().catch(() => null);
 });
 api.permissions?.onRemoved?.addListener(() => {
-  downloadCoordinator.onPermissionsChanged().catch(() => {}).finally(() => synchronizeDownloadObserver(false).catch(() => {}));
+  downloadCoordinator.onPermissionsChanged().catch(() => {}).finally(() => synchronizeDownloadObserver().catch(() => {}));
   initialization = reconcile().catch(() => null);
 });
 
@@ -267,9 +269,9 @@ api.storage.onChanged.addListener((changes, areaName) => {
   const next = changes[STATE_KEY].newValue ?? {};
   currentState = {
     globalEnabled: next.globalEnabled !== false,
-    adsEnabled: next.adsEnabled === true,
-    minersEnabled: next.minersEnabled === true,
-    popupProtectionMode: ['off', 'observe', 'enforce'].includes(next.popupProtectionMode) ? next.popupProtectionMode : DEFAULT_STATE.popupProtectionMode,
+    adsEnabled: true,
+    minersEnabled: true,
+    popupProtectionMode: next.popupProtectionMode === 'off' ? 'off' : 'enforce',
     popupBlockedDomains: normalizeDomainList(next.popupBlockedDomains),
     popupAllowedDomains: normalizeDomainList(next.popupAllowedDomains)
   };
@@ -285,16 +287,8 @@ api.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (isClick ? !isTopFrameContent : isObserverStatus ? !isTopFrameContent : !isExtensionUiSender(sender, api.runtime)) return false;
   const operation = downloadCoordinator.handleMessage(message, sender);
   if (operation === null) return false;
-  Promise.resolve(operation).then(async (result) => {
-    if (message.type === 'download:interception-set') {
-      const access = await synchronizeDownloadObserver(message.enabled === true);
-      if (message.enabled === true && !access.enabled) {
-        await downloadCoordinator.handleMessage({ type: 'download:interception-set', enabled: false }, sender);
-        throw new Error('The download observer could not be enabled with the available permissions and APIs. Native downloads remain unchanged.');
-      }
-    }
-    sendResponse(result);
-  }).catch((error) => sendResponse({ ok: false, error: error?.message ?? 'Download manager request failed.' }));
+  Promise.resolve(operation).then((result) => sendResponse(result))
+    .catch((error) => sendResponse({ ok: false, error: error?.message ?? 'Download manager request failed.' }));
   return true;
 });
 

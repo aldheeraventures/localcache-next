@@ -11,7 +11,7 @@ const baseManifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json')
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 if (baseManifest.version !== packageJson.version) throw new Error('package.json and manifest.json versions must match.');
 const version = packageJson.version;
-if (version !== '1.0.0') throw new Error('This build script is configured for the LocalCache Next 1.0.0 browser-acceptance release.');
+if (version !== '1.0.1') throw new Error('This build script is configured for the LocalCache Next 1.0.1 permission-driven activation release.');
 
 const TARGETS = [
   { id: 'Chrome', family: 'chromium', title: 'Chrome MV3', status: 'primary browser-acceptance target' },
@@ -139,7 +139,7 @@ function makeOperaManifest() {
     name: 'LocalCache Next — Opera Browser QA',
     short_name: 'LocalCache',
     version,
-    description: 'Opt-in network and user-configured popup protection for Opera desktop. Local browser-acceptance package; network rules use all-websites scope.',
+    description: 'Permission-driven network and user-configured popup protection for Opera desktop. Local browser-acceptance package; network rules use all-websites scope.',
     background: { page: 'src/background/opera-network-page.html', persistent: true },
     browser_action: {
       default_title: 'LocalCache protection',
@@ -207,14 +207,14 @@ function writeTargetPackage(target) {
       '',
       '**Status:** Local browser-acceptance package; runtime verification is still required.',
       '',
-      '- Uses the Opera-documented Manifest V2 `webRequest` / `webRequestBlocking` path, requested only after an explicit popup action.',
-      '- Network blocking needs webRequest/webRequestBlocking plus HTTP/HTTPS host access; popup blocking separately requests webNavigation. Network rules intentionally use all-websites scope.',
-      '- Starter ad/tracker and cryptominer controls are opt-in and disabled by default.',
+      '- Uses the Opera-documented Manifest V2 `webRequest` / `webRequestBlocking` path. The dashboard requests the declared optional permissions together; eligible services activate automatically after each required grant.',
+      '- Network blocking needs webRequest/webRequestBlocking plus HTTP/HTTPS host access; popup blocking additionally needs webNavigation. Network rules intentionally use all-websites scope.',
+      '- Packaged ad/tracker and cryptominer categories are active by default once their required permissions are granted.',
       '- Third-party-only rules are intentionally skipped until a public-suffix-aware first-party classifier is integrated; this avoids approximating DNR `domainType` with unsafe hostname inequality.',
-      '- Popup protection supports explicit blocked/allowed destination domains in Off/Observe/Enforce modes. Unknown destinations are not closed; exact-click duplicate detection is not included in the reduced Opera adapter.',
+      '- Popup protection supports explicit blocked/allowed destination domains in Off/Enforce modes. Unknown destinations are not closed; exact-click duplicate detection is not included in the reduced Opera adapter.',
       '- If webNavigation.onCommitted is exposed, final popup URLs are rechecked after about:blank; otherwise only the initial target URL can be checked.',
       '- Opera says existing MV2 extensions remain usable for now, but new Opera Add-ons store uploads are MV3-only; this package is for local developer testing/sideloading.',
-      '- Download engine uses Opera’s optional Downloads, webRequest and alarms APIs with runtime checks. Exact-click interception is opt-in, the native download remains untouched unless it is confirmed paused, and segmented transfers require strict range/ETag checks. Opera and Opera GX must be tested independently.',
+      '- Download engine activates when Downloads, webRequest and alarms permissions plus the required APIs and HTTP/HTTPS access are available. Exact-click adoption remains provenance-gated; the native download is not replaced unless it is confirmed paused, and segmented transfers require strict range/ETag checks. Opera and Opera GX must be tested independently.',
       '- Opera and Opera GX must be tested independently.'
     ].join('\n') + '\n');
   } else {
@@ -235,7 +235,7 @@ function writeTargetPackage(target) {
           ? '- Android candidate uses the Firefox event-page background script and DNR. Android Downloads API exposure and installation are feature-detected but unverified; do not infer desktop compatibility. Advanced download interception is experimental until the Android Downloads, webRequest and file-saving APIs are runtime-tested.'
           : target.family === 'firefox'
             ? '- Firefox desktop uses MV3 background scripts/event-page semantics with a service-worker key retained for Chromium compatibility. DNR rules run in all-websites mode only; no Chrome topDomains condition is sent. Save-to-file may use a bounded Blob path if the File System Access API is not available.'
-            : '- Download engine v0.18 adds a persistent encrypted LocalCache queue, optional exact-click correlation with redirects, URL refresh and guarded segmented range transfers. Every browser still requires individual live tests. Native browser download is the fallback.\n- LocalCache requests Downloads, alarms, webRequest and broad website access only when the user enables the relevant feature. Manual queue jobs request a per-origin host permission only after an explicit add action.\n- Chromium-family package uses a runtime probe for both topDomains and excludedTopDomains. Selected-site network enforcement is enabled only if the target browser preserves both conditions in a dynamic rule read-back.'
+            : '- Download engine v0.18 adds a persistent encrypted LocalCache queue, optional exact-click correlation with redirects, URL refresh and guarded segmented range transfers. Every browser still requires individual live tests. Native browser download is the fallback.\n- LocalCache requests the optional permissions declared by the browser package together during first-run activation. Supported services reconcile automatically from the permissions granted; download interception does not have a separate enable switch.\n- Chromium-family package uses a runtime probe for both topDomains and excludedTopDomains. Selected-site network enforcement is enabled only if the target browser preserves both conditions in a dynamic rule read-back.'
     ].join('\n') + '\n');
   }
   validateTargetPackage(packageDir, target);

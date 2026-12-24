@@ -51,12 +51,29 @@ test('periodic recovery checks do not reset live jobs repeatedly during one work
   assert.ok(coordinator.lastRecovery.timestamp);
 });
 
-test('download permission opt-in does not silently enable interception', async () => {
+test('the complete permission and API set activates exact-click capture without a separate toggle', async () => {
   const jobs = fakeJobs();
   const api = makeApi(async () => true);
+  api.downloads = { pause() {}, resume() {} };
+  api.webRequest = {
+    onBeforeRequest: { addListener() {}, removeListener() {} },
+    onBeforeRedirect: { addListener() {}, removeListener() {} },
+    onErrorOccurred: { addListener() {}, removeListener() {} }
+  };
+  api.alarms = { create() {}, onAlarm: { addListener() {} } };
   const coordinator = new DownloadCoordinator({ api, jobStore: jobs });
   const state = await coordinator.getSettings();
-  assert.equal(state.interceptionEnabled, false);
+  assert.equal(state.interceptionEnabled, true);
+});
+
+test('missing any required permission or API keeps exact-click capture inactive', async () => {
+  const jobs = fakeJobs();
+  const api = makeApi(async (request) => !request.permissions?.includes('webRequest'));
+  api.downloads = { pause() {}, resume() {} };
+  api.webRequest = { onBeforeRequest: { addListener() {} }, onBeforeRedirect: { addListener() {} } };
+  api.alarms = { create() {} };
+  const coordinator = new DownloadCoordinator({ api, jobStore: jobs });
+  assert.equal((await coordinator.getSettings()).interceptionEnabled, false);
 });
 
 
@@ -100,7 +117,14 @@ function handoffApi(log, { pauseWorks = true } = {}) {
   const nativeItem = { id: 44, tabId: 8, url: 'https://cdn.example.test/file.zip', state: 'in_progress', paused: false, danger: 'safe', filename: 'file.zip' };
   return {
     runtime: { id: 'localcache-test', lastError: null },
-    storage: { local: { async get() { return { 'localcache.next.download-settings.v1': { interceptionEnabled: true } }; }, async set() {} } },
+    permissions: { async contains() { return true; } },
+    storage: { local: { async get() { return {}; }, async set() {} } },
+    webRequest: {
+      onBeforeRequest: { addListener() {}, removeListener() {} },
+      onBeforeRedirect: { addListener() {}, removeListener() {} },
+      onErrorOccurred: { addListener() {}, removeListener() {} }
+    },
+    alarms: { create() {}, onAlarm: { addListener() {} } },
     downloads: {
       async pause(id) { log.push(['pause', id]); if (pauseWorks) paused = true; },
       async resume(id) { log.push(['resume', id]); paused = false; },

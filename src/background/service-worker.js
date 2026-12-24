@@ -19,7 +19,6 @@ import { InstallIdentityStore } from '../core/install-identity.js';
 import { DownloadCoordinator } from './download-coordinator.js';
 import { LearningStore, LEARNING_KEY, createDefaultLearningState, localDayKey, shouldExcludeLearningUrl, isSensitiveLearningHostname } from '../core/learning-store.js';
 import { getAutoEnrollmentHostname } from '../core/learning-auto-enrollment.js';
-import { applyRecommendedLearning, applyRecommendedPreferences } from '../core/recommended-setup.js';
 import { createEncryptedBackupEnvelope, decryptEncryptedBackupEnvelope, ENCRYPTED_BACKUP_FORMAT } from '../core/install-code.js';
 
 const store = new StateStore(browserApi.storage.local);
@@ -51,6 +50,15 @@ async function getStateForTab(tab) {
   const siteEnabled = hostname ? state.siteOverrides[hostname] !== false : true;
   const hasHostAccess = await browserApi.permissions.contains({ origins: [...SITE_HOST_PATTERNS] });
   const hasNavigationAccess = await browserApi.permissions.contains({ permissions: ['webNavigation'] });
+  const manifest = browserApi.runtime.getManifest();
+  const optionalPermissions = (manifest.optional_permissions ?? []).filter((permission) => !/^(https?|file):\/\//i.test(permission));
+  const permissionValues = await Promise.all(optionalPermissions.map(async (permission) => [
+    permission, await browserApi.permissions.contains({ permissions: [permission] })
+  ]));
+  const permissions = Object.fromEntries(permissionValues);
+  if ((manifest.optional_host_permissions ?? []).length) {
+    permissions.websiteAccess = await browserApi.permissions.contains({ origins: manifest.optional_host_permissions });
+  }
   const registeredScripts = typeof browserApi.scripting?.getRegisteredContentScripts === 'function'
     ? await browserApi.scripting.getRegisteredContentScripts({ ids: ['localcache-next-click-observer'] }) : [];
   const observerRegistered = registeredScripts.some((script) => script.id === 'localcache-next-click-observer');
@@ -58,6 +66,7 @@ async function getStateForTab(tab) {
     ...state,
     hasHostAccess,
     hasNavigationAccess,
+    permissions,
     clickObservationEnabled: hasHostAccess && hasNavigationAccess && observerRegistered,
     currentSite: hostname,
     currentSiteProtected: hostname ? getProtectedSiteDomains(state).some((domain) => hostname === domain || hostname.endsWith(`.${domain}`)) : false,
@@ -77,7 +86,7 @@ async function getStateForTab(tab) {
       duplicateProtectionReady: hasHostAccess && hasNavigationAccess && observerRegistered,
       session: { ...popupSessionStats }
     },
-    developmentNotice: 'Network filtering and popup protection are independent opt-in engines. Popup enforcement only closes explicit blocklist destinations or confirmed exact same-click duplicate targets.'
+    developmentNotice: 'Packaged protection categories are active by default. Popup enforcement closes only explicit blocklist destinations or confirmed exact same-click duplicate targets.'
   };
 }
 
@@ -90,65 +99,6 @@ function safeHostname(rawUrl) {
   }
 }
 
-async function applyRecommendedSetup() {
-  const [hasHostAccess, hasNavigationAccess, hasAlarmAccess] = await Promise.all([
-    browserApi.permissions.contains({ origins: [...SITE_HOST_PATTERNS] }),
-    browserApi.permissions.contains({ permissions: ['webNavigation'] }),
-    browserApi.permissions.contains({ permissions: ['alarms'] })
-  ]);
-  if (!hasHostAccess || !hasNavigationAccess || !hasAlarmAccess) {
-    return {
-      ok: false,
-      permissionRequired: true,
-      error: 'Recommended setup needs HTTP/HTTPS website access plus webNavigation and alarms permissions. No LocalCache settings were changed.'
-    };
-  }
-
-  const observer = await synchronizeSiteAccess();
-  if (!observer.enabled || !observer.registered) {
-    return { ok: false, error: 'Permissions were granted, but click intelligence could not be registered. No service settings were changed.' };
-  }
-
-  return networkMutationQueue.run(async () => {
-    const previousState = await store.read();
-    const previousLearning = await learningStore.read();
-    let learningWriteAttempted = false;
-    try {
-      const nextState = await store.update(() => applyRecommendedPreferences(previousState));
-      await synchronizeAllNetworkRules(nextState);
-
-      learningWriteAttempted = true;
-      const learning = await learningStore.update(() => applyRecommendedLearning(previousLearning));
-      await store.appendActivity({
-        kind: 'setup',
-        message: 'Recommended setup enabled: all-sites starter protection, local learning, automatic eligible-site enrollment and click intelligence.'
-      });
-      return {
-        ok: true,
-        state: nextState,
-        protection: await getProtectionEngineStatus(browserApi, nextState),
-        learning,
-        permissions: { websiteAccess: true, webNavigation: true, alarms: true }
-      };
-    } catch (error) {
-      const restoredState = await store.write(previousState).catch((rollbackError) => {
-        console.error(`${APP_NAME}: recommended setup settings rollback failed`, rollbackError);
-        return null;
-      });
-      if (restoredState) {
-        await synchronizeAllNetworkRules(restoredState).catch((rollbackError) => {
-          console.error(`${APP_NAME}: recommended setup protection rollback failed`, rollbackError);
-        });
-      }
-      if (learningWriteAttempted) {
-        await learningStore.write(previousLearning).catch((rollbackError) => {
-          console.error(`${APP_NAME}: recommended setup learning rollback failed`, rollbackError);
-        });
-      }
-      throw error;
-    }
-  });
-}
 
 async function handleMessage(message, sender) {
   const validation = validateMessage(message);
@@ -212,14 +162,6 @@ async function handleMessage(message, sender) {
     }
     case COMMANDS.LEARNING_GET_STATE: {
       const learning = await learningStore.runDailyMaintenance();
-      return { ok: true, learning };
-    }
-    case COMMANDS.LEARNING_SET_ENABLED: {
-      const learning = await learningStore.setEnabled(message.enabled);
-      return { ok: true, learning };
-    }
-    case COMMANDS.LEARNING_SET_AUTO_ENROLL: {
-      const learning = await learningStore.setAutoEnroll(message.enabled);
       return { ok: true, learning };
     }
     case COMMANDS.LEARNING_SET_SITE: {
@@ -291,14 +233,11 @@ async function handleMessage(message, sender) {
       const state = await store.read();
       return { ok: true, activity: state.activity };
     }
-    case COMMANDS.ENABLE_RECOMMENDED_SETUP: {
-      return applyRecommendedSetup();
-    }
     case COMMANDS.SET_POPUP_MODE: {
       if (message.mode !== 'off') {
         const hasNavigationAccess = await browserApi.permissions.contains({ permissions: ['webNavigation'] });
         if (!hasNavigationAccess) {
-          return { ok: false, permissionRequired: true, error: 'Grant the optional webNavigation permission before enabling popup observation or enforcement.' };
+          return { ok: false, permissionRequired: true, error: 'Use the single LocalCache permission setup in Settings, or grant webNavigation in your browser extension settings.' };
         }
         if (typeof browserApi.webNavigation?.onCreatedNavigationTarget?.addListener !== 'function'
           || typeof browserApi.tabs?.remove !== 'function') {
@@ -354,16 +293,6 @@ async function handleMessage(message, sender) {
         }
       );
       await store.appendActivity({ kind: 'site-setting', hostname, message: message.enabled ? `LocalCache resumed for ${hostname}.` : `LocalCache paused for ${hostname}.` });
-      return { ok: true, state, protection: await getProtectionEngineStatus(browserApi, state) };
-    }
-    case COMMANDS.SET_PROTECTION_CATEGORY: {
-      const preferenceKey = message.category === 'adsAndTrackers' ? 'adAndTrackerProtection' : 'cryptominerProtection';
-      const state = await updateSettingsAndSyncProtection(
-        (draft) => { draft.preferences[preferenceKey] = message.enabled; return draft; },
-        (draft, previous) => { draft.preferences[preferenceKey] = previous.preferences[preferenceKey]; return draft; }
-      );
-      const label = message.category === 'adsAndTrackers' ? 'Ads & trackers' : 'Cryptominer protection';
-      await store.appendActivity({ kind: 'protection', message: `${label} protection ${message.enabled ? 'enabled' : 'disabled'}.` });
       return { ok: true, state, protection: await getProtectionEngineStatus(browserApi, state) };
     }
     case COMMANDS.SET_PROTECTION_SCOPE: {
@@ -561,25 +490,8 @@ async function handleMessage(message, sender) {
     case COMMANDS.DOWNLOAD_QUEUE_RESUME:
     case COMMANDS.DOWNLOAD_QUEUE_NATIVE_FALLBACK:
     case COMMANDS.DOWNLOAD_QUEUE_CANCEL:
-    case COMMANDS.DOWNLOAD_QUEUE_SAVED:
-    case COMMANDS.DOWNLOAD_INTERCEPTION_SET: {
-      const result = await downloadCoordinator.handleMessage(message, sender);
-      if (!result?.ok) return result ?? { ok: false, error: 'Unsupported download manager command.' };
-      try {
-        const access = await synchronizeDownloadObserver(message.enabled === true);
-        if (message.enabled === true && !access.enabled) {
-          await downloadCoordinator.handleMessage({ type: COMMANDS.DOWNLOAD_INTERCEPTION_SET, enabled: false }, sender);
-          await synchronizeDownloadObserver(false);
-          return { ok: false, error: 'The download observer could not be registered. Interception has been turned back off.' };
-        }
-      } catch (error) {
-        if (message.enabled === true) {
-          await downloadCoordinator.handleMessage({ type: COMMANDS.DOWNLOAD_INTERCEPTION_SET, enabled: false }, sender).catch(() => {});
-          await synchronizeDownloadObserver(false).catch(() => {});
-        }
-        throw error;
-      }
-      return result;
+    case COMMANDS.DOWNLOAD_QUEUE_SAVED: {
+      return await downloadCoordinator.handleMessage(message, sender);
     }
     case COMMANDS.DOWNLOAD_RECORD_CLICK:
     case COMMANDS.DOWNLOAD_OBSERVER_STATUS:
@@ -1189,9 +1101,9 @@ async function synchronizeNavigationListeners() {
   return navigationListenersAttached;
 }
 
-async function synchronizeDownloadObserver(enabledOverride = null) {
+async function synchronizeDownloadObserver() {
   const settings = await downloadCoordinator.getSettings();
-  const requested = enabledOverride === null ? settings.interceptionEnabled : enabledOverride === true;
+  const requested = settings.interceptionEnabled;
   const [hasRequiredPermissions, hasAllSiteAccess] = await Promise.all([
     downloadCoordinator.hasPermission({ permissions: ['downloads', 'alarms', 'webRequest'] }),
     downloadCoordinator.hasPermission({ origins: [...SITE_HOST_PATTERNS] })

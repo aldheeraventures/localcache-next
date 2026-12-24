@@ -50,11 +50,9 @@ test('GET_STATE accepts only a safe non-negative source tab id', () => {
 });
 
 
-test('protection category command accepts only known categories and booleans', () => {
-  assert.equal(validateMessage({ type: COMMANDS.SET_PROTECTION_CATEGORY, category: 'adsAndTrackers', enabled: true }).ok, true);
-  assert.equal(validateMessage({ type: COMMANDS.SET_PROTECTION_CATEGORY, category: 'cryptominers', enabled: false }).ok, true);
-  assert.equal(validateMessage({ type: COMMANDS.SET_PROTECTION_CATEGORY, category: 'all', enabled: true }).ok, false);
-  assert.equal(validateMessage({ type: COMMANDS.SET_PROTECTION_CATEGORY, category: 'adsAndTrackers', enabled: 'yes' }).ok, false);
+test('legacy per-category activation commands are no longer part of the message protocol', () => {
+  assert.equal(validateMessage({ type: 'protection:set-category', category: 'adsAndTrackers', enabled: true }).ok, false);
+  assert.equal(validateMessage({ type: 'protection:set-category', category: 'cryptominers', enabled: false }).ok, false);
 });
 
 test('validates filter-source commands with bounded fields', () => {
@@ -130,14 +128,11 @@ test('encrypted backup import accepts an optional bounded Install Code', () => {
 });
 
 
-test('learning commands require bounded explicit opt-in data', () => {
+test('learning commands expose site-specific controls but no redundant global activation switches', () => {
   assert.equal(validateMessage({ type: COMMANDS.LEARNING_GET_STATE }).ok, true);
   assert.equal(validateMessage({ type: COMMANDS.LEARNING_CLEAR }).ok, true);
-  assert.equal(validateMessage({ type: COMMANDS.LEARNING_SET_ENABLED, enabled: true }).ok, true);
-  assert.equal(validateMessage({ type: COMMANDS.LEARNING_SET_ENABLED, enabled: 'yes' }).ok, false);
-  assert.equal(validateMessage({ type: COMMANDS.LEARNING_SET_AUTO_ENROLL, enabled: true }).ok, true);
-  assert.equal(validateMessage({ type: COMMANDS.LEARNING_SET_AUTO_ENROLL, enabled: 'yes' }).ok, false);
-  assert.equal(validateMessage({ type: COMMANDS.LEARNING_SET_AUTO_ENROLL, enabled: true, extra: true }).ok, false);
+  assert.equal(validateMessage({ type: 'learning:set-enabled', enabled: false }).ok, false);
+  assert.equal(validateMessage({ type: 'learning:set-auto-enroll', enabled: false }).ok, false);
   assert.equal(validateMessage({ type: COMMANDS.LEARNING_SET_SITE, hostname: 'example.com', enabled: true }).ok, true);
   assert.equal(validateMessage({ type: COMMANDS.LEARNING_SET_SITE, hostname: 'shop.example.com/path', enabled: true }).ok, false);
   assert.equal(validateMessage({ type: COMMANDS.LEARNING_REMOVE_SITE, hostname: 'example.com' }).ok, true);
@@ -157,15 +152,15 @@ test('validates bounded behaviour-intelligence observer and feedback messages', 
 });
 
 
-test('recommended setup command accepts no untrusted configuration payload', () => {
-  assert.deepEqual(validateMessage({ type: COMMANDS.ENABLE_RECOMMENDED_SETUP }), { ok: true });
-  assert.equal(validateMessage({ type: COMMANDS.ENABLE_RECOMMENDED_SETUP, scope: 'selected-sites' }).ok, false);
+test('permission activation is not exposed as a background configuration command', () => {
+  assert.equal(validateMessage({ type: 'setup:enable-recommended' }).ok, false);
 });
 
-test('popup protection mode accepts only off, observe and enforce', () => {
-  for (const mode of ['off', 'observe', 'enforce']) {
+test('popup protection mode accepts only off and enforce', () => {
+  for (const mode of ['off', 'enforce']) {
     assert.equal(validateMessage({ type: COMMANDS.SET_POPUP_MODE, mode }).ok, true);
   }
+  assert.equal(validateMessage({ type: COMMANDS.SET_POPUP_MODE, mode: 'observe' }).ok, false);
   assert.equal(validateMessage({ type: COMMANDS.SET_POPUP_MODE, mode: 'block-everything' }).ok, false);
   assert.equal(validateMessage({ type: COMMANDS.SET_POPUP_MODE, mode: 'enforce', unexpected: true }).ok, false);
 });
@@ -189,7 +184,7 @@ test('download manager messages enforce exact bounded queue payloads', () => {
   assert.equal(validateMessage({ type: COMMANDS.DOWNLOAD_QUEUE_PAUSE, id }).ok, true);
   assert.equal(validateMessage({ type: COMMANDS.DOWNLOAD_QUEUE_SAVED, id, sha256 }).ok, true);
   assert.equal(validateMessage({ type: COMMANDS.DOWNLOAD_QUEUE_SAVED, id, sha256: 'not-a-digest' }).ok, false);
-  assert.equal(validateMessage({ type: COMMANDS.DOWNLOAD_INTERCEPTION_SET, enabled: true }).ok, true);
+  assert.equal(validateMessage({ type: 'download:interception-set', enabled: true }).ok, false);
   assert.equal(validateMessage({ type: COMMANDS.DOWNLOAD_RECORD_CLICK, url: 'https://cdn.example.test/file.zip', elementKey: id, timestamp: Date.now() }).ok, true);
   assert.equal(validateMessage({ type: COMMANDS.DOWNLOAD_RECORD_CLICK, url: 'https://cdn.example.test/file.zip', elementKey: id }).ok, false, 'the event timestamp is required for exact request adjacency');
   assert.equal(validateMessage({ type: COMMANDS.DOWNLOAD_RECORD_CLICK, url: 'https://cdn.example.test/file.zip', elementKey: id, timestamp: Date.now(), tabId: 3 }).ok, false);

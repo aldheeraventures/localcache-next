@@ -21,8 +21,8 @@ if (missing.length) {
 }
 if (manifest.manifest_version !== 3) throw new Error('The Chromium acceptance package must use Manifest V3.');
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-if (manifest.version !== packageJson.version || manifest.version !== '1.0.0') {
-  throw new Error('Manifest and package versions must both be 1.0.0 for the browser-acceptance release.');
+if (manifest.version !== packageJson.version || manifest.version !== '1.0.1') {
+  throw new Error('Manifest and package versions must both be 1.0.1 for the permission-driven activation release.');
 }
 const expectedPermissions = ['activeTab', 'declarativeNetRequest', 'scripting', 'storage'];
 if ([...manifest.permissions].sort().join('|') !== expectedPermissions.sort().join('|')) {
@@ -60,6 +60,22 @@ const encryptedModule = fs.readFileSync(path.join(root, 'src/core/install-code.j
 const identityModule = fs.readFileSync(path.join(root, 'src/core/install-identity.js'), 'utf8');
 const dashboardHtml = fs.readFileSync(path.join(root, 'src/ui/dashboard.html'), 'utf8');
 const dashboardJs = fs.readFileSync(path.join(root, 'src/ui/dashboard.js'), 'utf8');
+const popupHtml = fs.readFileSync(path.join(root, 'src/ui/popup.html'), 'utf8');
+const popupJs = fs.readFileSync(path.join(root, 'src/ui/popup.js'), 'utf8');
+const downloadsHtml = fs.readFileSync(path.join(root, 'src/ui/downloads.html'), 'utf8');
+if ((dashboardJs.match(/browserApi\.permissions\.request\(request\)/g) ?? []).length !== 1
+  || /permissions\.request/.test(popupJs)
+  || /permissions\.request\(\{/.test(dashboardJs)) {
+  throw new Error('Optional permissions must use one combined dashboard request; popup and feature actions must not open separate permission prompts.');
+}
+if (!popupHtml.includes('Next · 1.0.1') || !popupHtml.includes('open-permissions')
+  || popupHtml.includes('Protection controls are opt-in') || !downloadsHtml.includes('1.0.1 Downloads')) {
+  throw new Error('The toolbar and Downloads surfaces must reflect the 1.0.1 permission-driven contract.');
+}
+if (!dashboardHtml.includes('Grant supported permissions') || !dashboardJs.includes('getDeclaredOptionalPermissions')
+  || !dashboardJs.includes('browserApi.permissions.request(request)')) {
+  throw new Error('The dashboard must own the combined optional-permission request.');
+}
 if (!backupModule.includes('BACKUP_FORMAT_VERSION') || !dashboardHtml.includes('profile-backup-panel')
   || !dashboardHtml.includes('install-identity-panel') || !dashboardJs.includes('COMMANDS.BACKUP_EXPORT')
   || !dashboardJs.includes('COMMANDS.BACKUP_IMPORT') || !dashboardJs.includes('COMMANDS.INSTALL_IDENTITY_GET')) {
@@ -79,7 +95,7 @@ const seenRulesetIds = new Set();
 for (const ruleset of rulesets) {
   if (!ruleset.id || seenRulesetIds.has(ruleset.id)) throw new Error('Static ruleset IDs must be unique.');
   seenRulesetIds.add(ruleset.id);
-  if (ruleset.enabled !== false) throw new Error('Protection rulesets must be opt-in and disabled by default.');
+  if (ruleset.enabled !== false) throw new Error('Static protection rulesets must start disabled in the manifest and be enabled by permission-aware runtime reconciliation.');
   const parsedRules = JSON.parse(fs.readFileSync(path.join(root, ruleset.path), 'utf8'));
   const seenRuleIds = new Set();
   for (const rule of parsedRules) {
@@ -154,8 +170,8 @@ if (manifest.content_scripts !== undefined) throw new Error('Optional site acces
 const downloadsPage = fs.readFileSync(path.join(root, 'src/ui/downloads.html'), 'utf8');
 const downloadsUi = fs.readFileSync(path.join(root, 'src/ui/downloads-manager.js'), 'utf8');
 const downloadsCore = fs.readFileSync(path.join(root, 'src/protection/download-manager.js'), 'utf8');
-if (!downloadsPage.includes('downloads-manager') || !downloadsUi.includes("callWebExtensionMethod(api.permissions, 'request'")
-  || !downloadsUi.includes('saveAs: true') || !downloadsUi.includes('onCreated') || !downloadsUi.includes('onChanged')
+if (!downloadsPage.includes('downloads-manager') || !downloadsUi.includes("localcache-open-settings")
+  || downloadsUi.includes("api.permissions, 'request'") || !downloadsUi.includes('saveAs: true') || !downloadsUi.includes('onCreated') || !downloadsUi.includes('onChanged')
   || !downloadsCore.includes('summarizeDownloadItem') || !downloadsCore.includes('retryTargetAvailable')) {
   throw new Error('The optional native download manager UI, progress refresh and privacy-safe item adapter are incomplete.');
 }
@@ -181,11 +197,12 @@ if (!lifecycle.includes('registerContentScripts') || !lifecycle.includes('unregi
 
 const autoEnrollment = fs.readFileSync(path.join(root, 'src/core/learning-auto-enrollment.js'), 'utf8');
 const serviceWorker = fs.readFileSync(path.join(root, 'src/background/service-worker.js'), 'utf8');
-if (!learningStore.includes('autoEnroll: input.autoEnroll === true') || !learningStore.includes('setAutoEnroll')) {
-  throw new Error('Encrypted learning storage is missing the opt-in automatic-enrollment preference.');
+if (!learningStore.includes('autoEnroll: true') || learningStore.includes('async setAutoEnroll(') || learningStore.includes('async setEnabled(')) {
+  throw new Error('Encrypted learning storage must default to permission-derived automatic enrollment.');
 }
-if (!dashboardHtml.includes('learning-auto-enroll') || !dashboardJs.includes('COMMANDS.LEARNING_SET_AUTO_ENROLL')) {
-  throw new Error('The opt-in automatic-enrollment control is not wired into the Learning dashboard.');
+if (!dashboardHtml.includes('learning-auto-enroll-status') || dashboardHtml.includes('id=\"learning-auto-enroll\"')
+  || dashboardJs.includes('LEARNING_SET_AUTO_ENROLL')) {
+  throw new Error('Automatic enrollment must be permission-derived, without a separate global switch.');
 }
 if (!autoEnrollment.includes('tabActive !== true') || !autoEnrollment.includes('incognito !== false')
   || !autoEnrollment.includes('MAX_LEARNING_SITES') || !autoEnrollment.includes('shouldExcludeLearningUrl')) {
