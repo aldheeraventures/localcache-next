@@ -10,9 +10,9 @@ This branch contains the LocalCache Next 1.0.1 permission-driven activation mile
 
 The first-run dashboard requests the optional permissions declared by the selected browser package in one combined permission flow. Each implemented capability activates automatically when its full permission and API requirements are met. Partial grants activate only eligible capabilities; permission revocation stops only dependent services, and restored grants trigger reconciliation. The toolbar popup does not issue a separate permission request.
 
-Implemented in this source baseline: packaged network protection, conservative popup controls, reviewed custom filter sources, encrypted local learning and profile portability, and the persistent download workflow with strict exact-click and transfer-safety gates. Users retain policy controls such as the master pause, site exclusions, protection scope, popup Off mode, filter-source review and individual download actions.
+Implemented in this source baseline: packaged network protection, conservative popup controls, reviewed custom filter sources, encrypted local learning and profile portability, and the persistent download workflow with strict exact-click and transfer-safety gates. The Performance and Website Health foundation now provides local, privacy-bounded early-session metrics, coarse resource-type counts, allowlisted technology fingerprints and review hints. Users retain policy controls such as the master pause, site exclusions, protection scope, popup Off mode, filter-source review and individual download actions.
 
-Not included in 1.0.1: smart response caching/revalidation, adaptive page optimization, predictive DNS, performance/Core Web Vitals measurement, technology profiling, website error diagnosis, reversible page repair/custom CSS/undo, query cleaning, complete cosmetic/scriptlet filtering and learning-driven automatic enforcement. These are not presented as working screens or features in this release.
+Still not implemented: transparent website response caching/revalidation, adaptive page rewriting or automatic performance optimization, predictive DNS, full-lifetime/field Core Web Vitals measurement, root-cause website diagnosis, reversible page repair/custom CSS/undo, query cleaning, complete cosmetic/scriptlet filtering and learning-driven automatic enforcement. These are not represented as working features. The cache decision and per-browser API limitations are documented in `docs/PERFORMANCE-CACHE-CAPABILITY.md`.
 
 The permission flow, APIs and packages still require independent real-browser acceptance in each target browser. Passing automated tests and package checks does not certify runtime behavior.
 
@@ -23,6 +23,7 @@ Requires Node.js 20 or newer. Run `npm run verify` to perform static checks, aut
 ## Documentation
 
 - Public installation and user documentation lives in `docs/`.
+- Performance/cache API limitations and the safe implementation path: `docs/PERFORMANCE-CACHE-CAPABILITY.md`.
 - Internal engineering decisions, development logs, security research and test evidence remain in Notion.
 
 ## Licensing

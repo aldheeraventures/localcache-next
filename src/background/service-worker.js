@@ -8,7 +8,7 @@ import { fetchAndPrepareFilterSource, getFilterSourcePermissionPattern, getMatch
 import { COMMANDS, APP_NAME, DUPLICATE_POPUP_REVIEW_DELAY_MS, FILTER_UPDATE_INTERVAL_DAYS, FILTER_UPDATE_ALARM_NAME, MAX_POPUP_DOMAIN_RULES, MAX_PROTECTED_SITES } from '../shared/constants.js';
 import { calculateFailureRetryAt, calculateNextUpdateAt, getNextFilterUpdateTime, getScheduledDueSources, isEligibleForAutomaticUpdate, normalizeUpdateIntervalDays } from '../protection/filter-update-scheduler.js';
 import { validateMessage } from '../shared/message-schema.js';
-import { SITE_HOST_PATTERNS, syncClickObserverRegistration, syncDownloadClickObserverRegistration } from '../platform/content-script-lifecycle.js';
+import { SITE_HOST_PATTERNS, syncClickObserverRegistration, syncDownloadClickObserverRegistration, syncSiteInsightsObserverRegistration } from '../platform/content-script-lifecycle.js';
 import { isExtensionUiSender } from '../platform/sender-policy.js';
 import { createDashboardLaunchOptions } from '../platform/dashboard-launch.js';
 import { decidePopupAction } from '../protection/popup-policy.js';
@@ -16,6 +16,7 @@ import { PopupTargetRegistry } from '../protection/popup-targets.js';
 import { attachNavigationEventListeners, detachNavigationEventListeners } from '../platform/navigation-events.js';
 import { createBackupEnvelope, prepareFilterSourcesForRestore, validateBackupEnvelope } from '../core/backup.js';
 import { InstallIdentityStore } from '../core/install-identity.js';
+import { SiteInsightsStore, summarizeSiteInsights, isEligibleSiteInsightsHostname } from '../core/site-insights-store.js';
 import { DownloadCoordinator } from './download-coordinator.js';
 import { LearningStore, LEARNING_KEY, createDefaultLearningState, localDayKey, shouldExcludeLearningUrl, isSensitiveLearningHostname } from '../core/learning-store.js';
 import { getAutoEnrollmentHostname } from '../core/learning-auto-enrollment.js';
@@ -26,15 +27,17 @@ const filterSourceStore = new FilterSourceStore(browserApi.storage.local);
 const installIdentity = new InstallIdentityStore({ storageArea: browserApi.storage.local });
 const downloadCoordinator = new DownloadCoordinator({ api: browserApi, installIdentity });
 const learningStore = new LearningStore(browserApi.storage.local, { getInstallCode: () => installIdentity.getOrCreate() });
+const siteInsightsStore = new SiteInsightsStore(browserApi.storage.local);
 const learningNavigationDedup = new Map();
 const learningAdHintDedup = new Map();
 const clickIntents = new ClickIntentRegistry();
 const popupTargets = new PopupTargetRegistry();
 const CONTENT_SCRIPT_COMMANDS = new Set([
   COMMANDS.RECORD_CLICK_INTENT, COMMANDS.LEARNING_OBSERVER_STATUS, COMMANDS.LEARNING_RECORD_AD_HINT,
-  COMMANDS.DOWNLOAD_RECORD_CLICK, COMMANDS.DOWNLOAD_OBSERVER_STATUS
+  COMMANDS.DOWNLOAD_RECORD_CLICK, COMMANDS.DOWNLOAD_OBSERVER_STATUS, COMMANDS.SITE_INSIGHTS_RECORD
 ]);
 let siteObservationEnabled = false;
+let siteInsightsObserverEnabled = false;
 const networkMutationQueue = new SerialTaskQueue();
 let builtInRuleCatalogPromise = null;
 let duplicatePopupReviewTimer = null;
@@ -68,6 +71,7 @@ async function getStateForTab(tab) {
     hasNavigationAccess,
     permissions,
     clickObservationEnabled: hasHostAccess && hasNavigationAccess && observerRegistered,
+    siteInsightsEnabled: siteInsightsObserverEnabled,
     currentSite: hostname,
     currentSiteProtected: hostname ? getProtectedSiteDomains(state).some((domain) => hostname === domain || hostname.endsWith(`.${domain}`)) : false,
     currentSiteEnabled: state.globalEnabled && siteEnabled,
@@ -275,6 +279,7 @@ async function handleMessage(message, sender) {
         (draft) => { draft.globalEnabled = message.enabled; return draft; },
         (draft, previous) => { draft.globalEnabled = previous.globalEnabled; return draft; }
       );
+      await synchronizeSiteAccess();
       await store.appendActivity({ kind: 'setting', message: `Global state set to ${message.enabled ? 'on' : 'off'}.` });
       return { ok: true, state, protection: await getProtectionEngineStatus(browserApi, state) };
     }
@@ -496,6 +501,29 @@ async function handleMessage(message, sender) {
     case COMMANDS.DOWNLOAD_RECORD_CLICK:
     case COMMANDS.DOWNLOAD_OBSERVER_STATUS:
       return await downloadCoordinator.handleMessage(message, sender);
+    case COMMANDS.SITE_INSIGHTS_RECORD: {
+      if (!siteInsightsObserverEnabled || !Number.isInteger(sender?.tab?.id) || sender.tab.incognito !== false || sender.frameId !== 0) {
+        return { ok: false, ignored: true };
+      }
+      const pageUrl = sender.url ?? sender.tab.url;
+      const hostname = safeHostname(sender.tab.url);
+      if (!hostname || !isEligibleSiteInsightsHostname(hostname) || safeHostname(pageUrl) !== hostname
+        || shouldExcludeLearningUrl(sender.tab.url) || shouldExcludeLearningUrl(pageUrl)) {
+        return { ok: false, ignored: true };
+      }
+      const current = await store.read();
+      if (!current.globalEnabled || current.siteOverrides[hostname] === false) return { ok: false, ignored: true };
+      const next = await siteInsightsStore.record({ hostname, snapshot: message.snapshot });
+      return { ok: true, siteCount: next.sites.length };
+    }
+    case COMMANDS.SITE_INSIGHTS_GET: {
+      const insights = await siteInsightsStore.read();
+      return { ok: true, sites: summarizeSiteInsights(insights) };
+    }
+    case COMMANDS.SITE_INSIGHTS_CLEAR: {
+      await siteInsightsStore.clear();
+      return { ok: true };
+    }
     case COMMANDS.RECORD_CLICK_INTENT: {
       if (!await ensureSiteObservationEnabled()) {
         return { ok: false, error: 'Site observation permission is not active.' };
@@ -1136,6 +1164,18 @@ async function synchronizeSiteAccess() {
     permissions: browserApi.permissions,
     scripting: browserApi.scripting
   });
+  const currentState = await store.read();
+  let insightsResult = { enabled: false, registered: false };
+  try {
+    insightsResult = await syncSiteInsightsObserverRegistration({
+      permissions: browserApi.permissions,
+      scripting: browserApi.scripting,
+      enabled: currentState.globalEnabled
+    });
+  } catch (error) {
+    console.warn(`${APP_NAME}: site-insights observer is unavailable in this browser package`, error);
+  }
+  siteInsightsObserverEnabled = Boolean(insightsResult.enabled && insightsResult.registered);
 
   if (result.enabled) {
     if (!navigationListenersAttached) {
@@ -1152,7 +1192,7 @@ async function synchronizeSiteAccess() {
   }
   await synchronizeNavigationListeners();
 
-  return { ...result, enabled: siteObservationEnabled, registered: siteObservationEnabled && result.registered };
+  return { ...result, enabled: siteObservationEnabled, registered: siteObservationEnabled && result.registered, siteInsightsEnabled: siteInsightsObserverEnabled };
 }
 
 async function ensureSiteObservationEnabled() {

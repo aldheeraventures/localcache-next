@@ -138,3 +138,51 @@ test('download observer is not registered without host access and can be explici
   assert.equal(registered.length, 0);
   assert.deepEqual(calls[0].ids, [DOWNLOAD_CLICK_OBSERVER_SCRIPT_ID]);
 });
+
+test('site-insights observer registers with HTTP/HTTPS host access alone and runs in the top frame at document idle', async () => {
+  const {
+    SITE_INSIGHTS_OBSERVER_SCRIPT_ID,
+    SITE_INSIGHTS_OBSERVER_DEFINITION,
+    syncSiteInsightsObserverRegistration
+  } = await import('../src/platform/content-script-lifecycle.js');
+  const calls = [];
+  let registered = [];
+  const apis = {
+    permissions: {
+      async contains(args) { calls.push(['contains', args]); return 'origins' in args; }
+    },
+    scripting: {
+      async getRegisteredContentScripts(args) { calls.push(['get', args]); return registered; },
+      async registerContentScripts(definitions) { calls.push(['register', definitions]); registered = definitions; },
+      async unregisterContentScripts(args) { calls.push(['unregister', args]); registered = []; }
+    }
+  };
+  const result = await syncSiteInsightsObserverRegistration({ ...apis, enabled: true });
+  assert.deepEqual(result, { hasHostAccess: true, enabled: true, registered: true });
+  const definition = calls.find(([name]) => name === 'register')[1][0];
+  assert.equal(definition.id, SITE_INSIGHTS_OBSERVER_SCRIPT_ID);
+  assert.deepEqual(definition.matches, SITE_HOST_PATTERNS);
+  assert.deepEqual(definition.js, ['src/content/site-insights-observer.js']);
+  assert.equal(definition.runAt, 'document_idle');
+  assert.equal(definition.allFrames, false);
+  assert.equal(definition.persistAcrossSessions, true);
+  assert.equal(SITE_INSIGHTS_OBSERVER_DEFINITION.allFrames, false);
+});
+
+test('site-insights observer unregisters when the master switch is off or host access is revoked', async () => {
+  const { SITE_INSIGHTS_OBSERVER_SCRIPT_ID, syncSiteInsightsObserverRegistration } = await import('../src/platform/content-script-lifecycle.js');
+  let registered = [{ id: SITE_INSIGHTS_OBSERVER_SCRIPT_ID }];
+  const calls = [];
+  const apis = {
+    permissions: { async contains() { return true; } },
+    scripting: {
+      async getRegisteredContentScripts() { return registered; },
+      async registerContentScripts(definitions) { registered = definitions; },
+      async unregisterContentScripts(args) { calls.push(args); registered = []; }
+    }
+  };
+  const result = await syncSiteInsightsObserverRegistration({ ...apis, enabled: false });
+  assert.equal(result.enabled, false);
+  assert.deepEqual(calls[0].ids, [SITE_INSIGHTS_OBSERVER_SCRIPT_ID]);
+  assert.equal(registered.length, 0);
+});

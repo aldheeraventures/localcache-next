@@ -3,6 +3,7 @@ import { COMMANDS } from '../shared/constants.js';
 import { ENCRYPTED_BACKUP_FORMAT } from '../core/install-code.js';
 import { formatEvidenceFrequency, summarizeDailyEvidence } from '../core/evidence-summary.js';
 import { buildLearningBriefing } from '../core/learning-briefing.js';
+import { analyzeSiteHealth } from '../core/site-health-analysis.js';
 import { validateFilterSourceUrl, validateFilterMetadataUrl } from '../protection/filter-source-store.js';
 import { normalizePopupHostname } from '../protection/popup-policy.js';
 import { getDashboardSourceTabId } from './dashboard-context.js';
@@ -10,6 +11,7 @@ import { initializeDownloadManager } from './downloads-manager.js';
 
 const byId = (id) => document.getElementById(id);
 let state = null;
+let siteInsights = [];
 const sourceTabId = getDashboardSourceTabId(window.location.search);
 const welcomeMode = new URLSearchParams(window.location.search).get('welcome') === '1';
 const downloadsManager = initializeDownloadManager(byId('downloads-manager'), browserApi);
@@ -53,6 +55,173 @@ function renderState(next) {
   byId('grant-site-access').textContent = missingPermissions.length ? 'Review supported permissions' : 'Permissions granted';
   byId('grant-site-access').disabled = missingPermissions.length === 0;
   byId('global-toggle').textContent = `LocalCache: ${state.globalEnabled ? 'On' : 'Off'}`;
+}
+
+
+function formatMetricMs(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  return value >= 1_000 ? `${(value / 1_000).toFixed(2)} s` : `${Math.round(value)} ms`;
+}
+
+function formatTechnologyName(value) {
+  return ({
+    nextjs: 'Next.js', nuxt: 'Nuxt', aspnet: 'ASP.NET', jquery: 'jQuery',
+    react: 'React', vue: 'Vue', angular: 'Angular', svelte: 'Svelte',
+    wordpress: 'WordPress', shopify: 'Shopify', drupal: 'Drupal', magento: 'Magento',
+    webflow: 'Webflow', wix: 'Wix', squarespace: 'Squarespace', laravel: 'Laravel',
+    django: 'Django', rails: 'Rails', gatsby: 'Gatsby', astro: 'Astro', bootstrap: 'Bootstrap'
+  })[value] ?? value;
+}
+
+function setMetric(id, value, suffix = '') {
+  const element = byId(id);
+  if (element) element.textContent = value === null || value === undefined ? '—' : `${value}${suffix}`;
+}
+
+function renderSiteInsights() {
+  const hostname = state?.currentSite;
+  const current = siteInsights.find((site) => site.hostname === hostname) ?? null;
+  const latest = current?.latest ?? null;
+  const metrics = latest?.metrics ?? {};
+  const counts = latest?.counts ?? {};
+  const healthFindings = analyzeSiteHealth(current);
+
+  byId('insights-performance-host').textContent = hostname ?? 'No website selected';
+  byId('insights-health-host').textContent = hostname ?? 'No website selected';
+  const active = state?.siteInsightsEnabled === true && state?.globalEnabled === true && !state?.currentSitePaused;
+  for (const id of ['insights-performance-status', 'insights-health-status']) {
+    const pill = byId(id);
+    pill.textContent = !active ? 'NOT COLLECTING' : latest ? 'LOCAL SAMPLE' : 'WAITING FOR DATA';
+    pill.className = `status-pill ${latest ? 'status-success' : 'status-neutral'}`;
+  }
+
+  setMetric('metric-ttfb', formatMetricMs(metrics.ttfbMs));
+  setMetric('metric-fcp', formatMetricMs(metrics.fcpMs));
+  setMetric('metric-lcp', formatMetricMs(metrics.lcpMs));
+  setMetric('metric-inp', formatMetricMs(metrics.inpMs));
+  setMetric('metric-cls', typeof metrics.cls === 'number' ? metrics.cls.toFixed(3) : '—');
+
+  byId('insights-performance-note').textContent = !hostname
+    ? 'Open the dashboard from the LocalCache toolbar on a regular website tab.'
+    : !active
+      ? 'Site observation is paused because LocalCache is globally off, the site is paused, or website permissions are unavailable.'
+      : !latest
+        ? 'No sample has been recorded for this website yet. Reload the website after granting host access, then allow it to finish loading.'
+        : `${latest.samples} early-session sample(s) on ${latest.day}. Later interactions and layout shifts may be missed; these are not official field scores or a guarantee of site quality.`;
+  byId('insights-performance-resource-summary').textContent = latest
+    ? `${counts.resources ?? 0} resources · ${counts.scriptResources ?? 0} scripts · ${counts.stylesheetResources ?? 0} stylesheets · ${counts.imageResources ?? 0} images · ${counts.fontResources ?? 0} fonts · ${counts.fetchResources ?? 0} fetch/XHR · ${Math.round((counts.transferBytes ?? 0) / 1024)} KB reported transfer size · ${counts.longTasks ?? 0} long task(s) / ${Math.round(counts.longTaskDurationMs ?? 0)} ms.`
+    : 'Resource and long-task summaries will appear after an eligible page sample.';
+
+  setMetric('health-failed-resources', counts.failedResources ?? null);
+  setMetric('health-script-errors', counts.scriptErrors ?? null);
+  setMetric('health-rejections', counts.unhandledRejections ?? null);
+  setMetric('health-long-tasks', counts.longTasks ?? null);
+  byId('insights-health-note').textContent = !hostname
+    ? 'Open the dashboard from the LocalCache toolbar on a regular website tab.'
+    : !active
+      ? 'Site observation is paused. Existing local summaries remain available until you clear them.'
+      : latest
+        ? `Coarse early-session browser signals from ${latest.samples} sample(s) on ${latest.day}. Error counts do not include message text, URLs or stack traces.`
+        : 'No health sample recorded yet. Reload the website after granting host access.';
+
+  const technologyList = byId('health-technologies');
+  technologyList.replaceChildren();
+  if (!latest?.technologies?.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted small';
+    empty.textContent = 'No supported technology markers detected in the latest local sample.';
+    technologyList.append(empty);
+  } else {
+    for (const item of latest.technologies) {
+      const chip = document.createElement('span');
+      chip.className = 'technology-chip';
+      chip.textContent = formatTechnologyName(item);
+      technologyList.append(chip);
+    }
+  }
+
+  const reviewHints = byId('health-review-hints');
+  reviewHints.replaceChildren();
+  for (const finding of healthFindings) {
+    const card = document.createElement('article');
+    card.className = 'insight-hint';
+    const heading = document.createElement('div');
+    heading.className = 'insight-hint-heading';
+    const title = document.createElement('strong');
+    title.textContent = finding.title;
+    const level = document.createElement('span');
+    level.className = `insight-hint-level insight-hint-${finding.level}`;
+    level.textContent = finding.level === 'attention' ? 'Attention' : finding.level === 'review' ? 'Review' : 'Informational';
+    heading.append(title, level);
+    const evidence = document.createElement('p');
+    evidence.className = 'muted small';
+    evidence.textContent = finding.evidence;
+    const nextStep = document.createElement('p');
+    nextStep.className = 'muted small';
+    nextStep.textContent = finding.nextStep;
+    card.append(heading, evidence, nextStep);
+    reviewHints.append(card);
+  }
+  if (!healthFindings.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted small';
+    empty.textContent = hostname ? 'No current sample is available to review.' : 'Open the dashboard from a normal website tab to review a site sample.';
+    reviewHints.append(empty);
+  }
+
+  byId('insights-site-count').textContent = siteInsights.length
+    ? `${siteInsights.length} website(s) have local summaries. ${siteInsights.reduce((sum, site) => sum + site.totalSamples, 0)} page sample(s) stored.`
+    : 'No local site observations yet.';
+  const sitesList = byId('insights-sites-list');
+  sitesList.replaceChildren();
+  if (!siteInsights.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted small';
+    empty.textContent = 'No observations yet. Eligible pages are sampled after host access is granted.';
+    sitesList.append(empty);
+  } else {
+    for (const site of [...siteInsights].sort((a, b) => (b.latest?.day ?? '').localeCompare(a.latest?.day ?? '')).slice(0, 12)) {
+      const row = document.createElement('div');
+      row.className = 'protected-site-row';
+      const name = document.createElement('span');
+      name.textContent = site.hostname;
+      const detail = document.createElement('small');
+      detail.className = 'muted';
+      detail.textContent = `${site.totalSamples} sample(s) · ${site.daysObserved} day(s)`;
+      const content = document.createElement('div');
+      content.append(name, detail);
+      const latestDate = document.createElement('span');
+      latestDate.className = 'muted small';
+      latestDate.textContent = site.latest?.day ?? '';
+      row.append(content, latestDate);
+      sitesList.append(row);
+    }
+  }
+}
+
+async function refreshSiteInsights() {
+  const response = await sendMessage({ type: COMMANDS.SITE_INSIGHTS_GET });
+  if (!response?.ok) throw new Error(response?.error ?? 'Could not load local site insights.');
+  siteInsights = Array.isArray(response.sites) ? response.sites : [];
+  renderSiteInsights();
+}
+
+async function clearSiteInsights() {
+  const accepted = window.confirm('Clear all locally stored site performance and health summaries? This cannot be undone.');
+  if (!accepted) return;
+  const button = byId('site-insights-clear');
+  button.disabled = true;
+  try {
+    const result = await sendMessage({ type: COMMANDS.SITE_INSIGHTS_CLEAR });
+    if (!result?.ok) throw new Error(result?.error ?? 'Could not clear local site insights.');
+    siteInsights = [];
+    renderSiteInsights();
+    byId('site-insights-feedback').textContent = 'All local site insights were cleared.';
+  } catch (error) {
+    byId('site-insights-feedback').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function renderProtectedSites() {
@@ -394,6 +563,7 @@ async function refresh() {
   });
   if (!response?.ok) throw new Error(response?.error ?? 'Could not load state.');
   renderState(response.state);
+  await refreshSiteInsights();
   await refreshLearning();
   await refreshFilterSources();
 }
@@ -1152,6 +1322,7 @@ if (welcomeMode) {
   showView('overview');
 }
 byId('recommended-setup').addEventListener('click', () => enableRecommendedSetup());
+byId('site-insights-clear').addEventListener('click', () => clearSiteInsights());
 
 for (const button of document.querySelectorAll('.nav-item[data-view]')) {
   button.addEventListener('click', () => showView(button.dataset.view));

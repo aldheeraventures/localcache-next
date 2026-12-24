@@ -321,3 +321,20 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(53, 104, 212
 .managed-download-queue .download-status-saved, .managed-download-queue .download-status-native-complete { background: #e8f5ef; color: #236d49; }
 .managed-download-queue .download-actions { justify-content: flex-start; }
 @media (max-width: 760px) { .managed-download-queue { padding: 12px; } .queue-interception-panel { align-items: flex-start; flex-direction: column; } }
+
+/* Site insights (observation-only foundation) */
+.metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; margin-top: 18px; }
+.metric-grid-compact { grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); }
+.metric-card { display: flex; flex-direction: column; gap: 7px; min-height: 82px; padding: 14px; border: 1px solid var(--border, #e2e8f0); border-radius: 12px; background: var(--surface-soft, #f8fafc); }
+.metric-card span { color: var(--muted, #64748b); font-size: 12px; }
+.metric-card strong { color: var(--text, #0f172a); font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.metric-card small { color: var(--muted, #64748b); font-size: 10px; letter-spacing: .08em; }
+.technology-list { display: flex; flex-wrap: wrap; gap: 7px; }
+.technology-chip { display: inline-flex; align-items: center; padding: 6px 10px; border: 1px solid var(--border, #e2e8f0); border-radius: 999px; color: var(--text, #0f172a); background: var(--surface-soft, #f8fafc); font-size: 12px; }
+
+.insight-hint-list { display: grid; gap: 10px; margin-top: 12px; }
+.insight-hint { padding: 12px; border: 1px solid var(--border, #e2e8f0); border-radius: 12px; background: var(--surface-soft, #f8fafc); }
+.insight-hint-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.insight-hint-level { border: 1px solid var(--border, #e2e8f0); border-radius: 999px; padding: 3px 8px; font-size: 11px; color: var(--muted, #64748b); }
+.insight-hint-attention { font-weight: 700; color: var(--text, #0f172a); }
+.insight-hint p { margin: 7px 0 0; }

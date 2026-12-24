@@ -189,3 +189,17 @@ test('download manager messages enforce exact bounded queue payloads', () => {
   assert.equal(validateMessage({ type: COMMANDS.DOWNLOAD_RECORD_CLICK, url: 'https://cdn.example.test/file.zip', elementKey: id }).ok, false, 'the event timestamp is required for exact request adjacency');
   assert.equal(validateMessage({ type: COMMANDS.DOWNLOAD_RECORD_CLICK, url: 'https://cdn.example.test/file.zip', elementKey: id, timestamp: Date.now(), tabId: 3 }).ok, false);
 });
+
+test('site-insights observer accepts bounded coarse metrics and rejects raw or unknown fields', () => {
+  const snapshot = {
+    metrics: { ttfbMs: 120, fcpMs: 600, lcpMs: 900, inpMs: 80, cls: 0.02, domContentLoadedMs: 700, loadMs: 900 },
+    counts: { resources: 44, scriptResources: 12, stylesheetResources: 3, imageResources: 10, fontResources: 1, fetchResources: 8, otherResources: 10, transferBytes: 120000, failedResources: 1, scriptErrors: 0, unhandledRejections: 0, longTasks: 2, longTaskDurationMs: 80 },
+    technologies: ['react', 'nextjs']
+  };
+  assert.equal(validateMessage({ type: COMMANDS.SITE_INSIGHTS_RECORD, snapshot }).ok, true);
+  assert.equal(validateMessage({ type: COMMANDS.SITE_INSIGHTS_GET }).ok, true);
+  assert.equal(validateMessage({ type: COMMANDS.SITE_INSIGHTS_CLEAR }).ok, true);
+  assert.equal(validateMessage({ type: COMMANDS.SITE_INSIGHTS_RECORD, snapshot: { ...snapshot, url: 'https://example.test/?token=secret' } }).ok, false);
+  assert.equal(validateMessage({ type: COMMANDS.SITE_INSIGHTS_RECORD, snapshot: { ...snapshot, metrics: { ...snapshot.metrics, lcpMs: -1 } } }).ok, false);
+  assert.equal(validateMessage({ type: COMMANDS.SITE_INSIGHTS_RECORD, snapshot: { ...snapshot, technologies: ['example-plugin'] } }).ok, false);
+});

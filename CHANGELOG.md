@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Performance and Website Health foundation
+- Added a separate permission-gated, top-frame site observer for early-session navigation/paint/interaction estimates, coarse resource-type counts, long-task totals, error counters and allowlisted technology fingerprints.
+- Added bounded per-site/per-day local summaries and conservative review hints; no raw resource URLs, query strings, page text, error messages or stack traces are stored.
+- The observer stops on global/site pause, excludes sensitive/private/local contexts, and has an explicit clear-data control. The summary store is local but not encrypted and is not included in encrypted profile backups.
+- Documented the browser-specific response-cache capability boundary. No transparent response cache or automatic page-rewriting optimization is claimed or enabled.
+- Automated verification: 394 tests passed, 0 failed, 0 skipped; static checks passed (9 manifest resources, 52 JavaScript files); 10 browser-target archives plus the source archive rebuilt and passed ZIP integrity checks. No real-browser runtime certification is implied.
+- Real-browser validation remains pending for every target browser.
+
 ## 1.0.1 — Permission-driven activation
 - Replaced separate feature-enable prompts and switches with one combined first-run optional-permission request per browser package.
 - Implemented capabilities now activate automatically when their complete permission and API requirements are met; partial grants and permission revocation are reconciled independently.

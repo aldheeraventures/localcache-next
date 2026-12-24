@@ -1,217 +1,251 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>LocalCache Dashboard</title>
-  <link rel="stylesheet" href="ui.css">
-</head>
-<body class="dashboard-body">
-  <div class="dashboard-layout">
-    <aside class="sidebar">
-      <a class="brand-row sidebar-brand" href="#overview" aria-label="LocalCache overview">
-        <span class="brand-mark" aria-hidden="true"><img src="../../icons/icon48.png" alt=""></span>
-        <span class="brand-copy"><strong>LocalCache</strong><span>Next · 1.0.1</span></span>
-      </a>
-      <div class="sidebar-label">WORKSPACE</div>
-      <nav class="nav-list" aria-label="Main navigation">
-        <button class="nav-item active" data-view="overview"><span>◫</span> Overview</button>
-        <button class="nav-item" data-view="protection"><span>⬡</span> Protection</button>
-        <button class="nav-item" data-view="downloads"><span>↓</span> Downloads</button>
-        <button class="nav-item" data-view="performance"><span>⌁</span> Performance</button>
-        <button class="nav-item" data-view="health"><span>♡</span> Website health</button>
-        <button class="nav-item" data-view="learning"><span>⌁</span> Learning</button>
-        <button class="nav-item" data-view="websites"><span>▤</span> Websites</button>
-      </nav>
-      <div class="sidebar-spacer"></div>
-      <div class="sidebar-label">PREFERENCES</div>
-      <nav class="nav-list"><button class="nav-item" data-view="settings"><span>⚙</span> Settings & privacy</button></nav>
-      <div class="sidebar-note"><span class="status-dot"></span><span>Permission-first build<br><small>1.0.1 · Multi-browser packages</small></span></div>
-    </aside>
-
-    <main class="main-content">
-      <header class="topbar">
-        <div><div class="breadcrumb">LOCALCACHE <span>/</span> <strong id="breadcrumb-current">OVERVIEW</strong></div><h1 id="page-title">Overview</h1></div>
-        <div class="topbar-right"><span class="status-pill status-preview">BROWSER QA RELEASE</span><button id="global-toggle" class="button button-secondary" type="button">LocalCache: On</button></div>
-      </header>
-
-      <section class="view active" id="view-overview">
-        <div class="welcome-banner">
-          <div><div class="eyebrow">YOUR BROWSING WORKSPACE</div><h2>Safer, clearer browsing starts here.</h2><p>One place for protection, downloads, performance and website health.</p></div>
-          <div class="welcome-orbit" aria-hidden="true"><span>LC</span></div>
-        </div>
-        <article class="panel setup-panel section-gap" id="first-run-setup" hidden>
-          <div class="panel-header"><div><div class="eyebrow">FIRST-RUN PERMISSIONS</div><h3>Activate supported LocalCache services</h3></div><span class="status-pill status-success">ONE-TIME CONSENT</span></div>
-          <p class="muted">Grant the optional permissions needed by the features supported in this browser. LocalCache will activate each feature as soon as its required permissions and APIs are available.</p>
-          <div class="setup-service-grid">
-            <div class="setup-service"><strong>Ads &amp; trackers protection</strong><small>Expanded ad-network and cryptominer network rules across all websites.</small></div>
-            <div class="setup-service"><strong>Cryptominer protection</strong><small>Packaged miner-domain and resource-signature rules across all websites.</small></div>
-            <div class="setup-service"><strong>Local learning &amp; auto-enrollment</strong><small>Coarse, encrypted, site-specific learning for eligible websites.</small></div>
-            <div class="setup-service"><strong>Click intelligence</strong><small>Exact-click, multi-tab observation for review only.</small></div>
-          </div>
-          <div class="notice-panel setup-permission-note"><div class="notice-icon">i</div><div><strong>One permission request for supported capabilities</strong><p class="muted">LocalCache requests the optional permissions declared by this browser package together. Only capabilities actually granted and supported by the browser activate. HTTP/HTTPS access enables site-scoped learning and exact-click correlation; Downloads, alarms and webRequest enable the download workflow. Filter sources are still added and reviewed manually. LocalCache keeps its learning summaries and queue data locally.</p></div></div>
-          <p class="muted small setup-limitation">Unimplemented modules remain clearly marked as unavailable. A single browser permission request activates the capabilities this browser supports; services missing any required permission remain inactive; other fully permitted services activate and are reported in Settings.</p>
-          <div class="setup-actions"><button id="recommended-setup" class="button button-primary" type="button">Grant supported permissions</button></div>
-          <p id="recommended-setup-status" class="muted small" role="status" aria-live="polite">The browser permission prompt is authoritative. Each supported feature activates automatically when all required permissions and APIs are available.</p>
-        </article>
-        <div class="grid-two">
-          <article class="panel current-site-panel"><div class="panel-header"><div><div class="eyebrow">CURRENT WEBSITE</div><h3 id="current-host">Not available</h3></div><span class="status-pill status-neutral" id="current-site-status">UNAVAILABLE</span></div><p class="muted" id="current-site-description">Open a regular website tab to see its LocalCache status.</p><button class="button button-secondary" id="site-toggle" type="button" disabled>Pause on this website</button></article>
-          <article class="panel"><div class="panel-header"><div><div class="eyebrow">GLOBAL PREFERENCE</div><h3>LocalCache enabled</h3></div><span class="icon-tile">◉</span></div><p class="muted">Master switch for the protection and observation features managed by LocalCache. Supported features activate automatically after the consolidated permission request.</p><label class="setting-row" for="global-preference"><span><strong>Enable LocalCache</strong><small>Disables active protection categories when switched off</small></span><input class="switch" id="global-preference" type="checkbox" checked></label></article>
-        </div>
-        <div class="section-heading section-gap"><div><div class="eyebrow">PRODUCT AREAS</div><h2>Everything in one workspace</h2></div><span class="muted small">1.0.1 feature scope</span></div>
-        <div class="feature-grid">
-          <article class="feature-card"><span class="feature-icon">⬡</span><h3>Protection</h3><p>Ad and tracker rules, popup intelligence, site exceptions.</p><span class="feature-status">AVAILABLE · PERMISSION-BASED</span></article>
-          <article class="feature-card"><span class="feature-icon">↓</span><h3>Downloads</h3><p>Manage native downloads, track progress, retry and organize history.</p><span class="feature-status">QUEUE + NATIVE FALLBACK · PERMISSION-BASED</span></article>
-          <article class="feature-card"><span class="feature-icon">⌁</span><h3>Performance</h3><p>Smart caching, adaptive optimization and performance measurement are not part of this acceptance release.</p><span class="feature-status">NOT INCLUDED IN 1.0.1</span></article>
-          <article class="feature-card"><span class="feature-icon">♡</span><h3>Website health</h3><p>Error diagnosis, recurrence learning and reversible repairs are not part of this acceptance release.</p><span class="feature-status">NOT INCLUDED IN 1.0.1</span></article>
-        </div>
-        <article class="panel notice-panel"><div class="notice-icon">i</div><div><strong>Permission-first release · 1.0.1</strong><p class="muted">Use this build to test the implemented Protection, popup controls, filter-source management, encrypted local learning, profile backup and persistent Downloads engine in each browser. Performance/caching and Website Health/repair engines are not included. Runtime results must be recorded separately for every browser; automated tests are not browser certification.</p></div></article>
-      </section>
-
-      <section class="view" id="view-protection">
-        <div class="page-intro"><div class="eyebrow">PROTECT</div><h2>Protection</h2><p>Choose the coverage scope and manage per-site exclusions. Packaged protection categories are active by default whenever the browser grants the required protection permission.</p></div>
-        <article class="panel protection-status-panel"><div class="panel-header"><div><div class="eyebrow">PROTECTION ENGINE</div><h3 id="protection-engine-status">Checking rulesets…</h3></div><span class="status-pill status-neutral" id="protection-engine-pill">CHECKING</span></div><p class="muted" id="protection-engine-description">Checking whether the browser has loaded the LocalCache rulesets.</p><div class="notice-panel"><div class="notice-icon">i</div><div><strong>Starter coverage, not a complete ad blocker</strong><p class="muted">The initial bundle contains a conservative starter set: 12 ad/tracker rules (10 block rules and 2 safeguards), plus 57 cryptominer rules. It does not catch every ad or tracker. No remote filter subscriptions are enabled yet. The default scope is All websites; switch to Selected websites to restrict coverage to websites you explicitly add. Selected-site network scoping is runtime-checked. On browsers without verified top-level scope, choose All websites to activate network rules. The install-time Declarative Net Request permission warns that the extension can block content on any page; LocalCache applies its rules only within your selected scope unless you explicitly choose All websites. Safari uses a reduced, precompiled rule subset: one initiator-scoped allow safeguard is omitted because it is outside the documented Safari condition subset. Review the Safari package notes and test sensitive login/payment flows before relying on it.</p></div></div></article>
-        <article class="panel section-gap protection-scope-panel">
-          <div class="panel-header"><div><div class="eyebrow">COVERAGE SCOPE</div><h3>Where should LocalCache protect?</h3></div><span class="status-pill status-neutral" id="protection-scope-pill">SELECTED SITES</span></div>
-          <label class="field-label" for="protection-scope">Protection scope<select id="protection-scope"><option value="selected-sites">Selected websites</option><option value="all-sites">All websites</option></select></label>
-          <p class="muted small" id="protection-scope-description">All websites are protected by default. Selected websites limits coverage to exact sites you add and their embedded frames and subdomains.</p>
-          <div class="setting-row"><span><strong id="current-protection-site-label">Current website</strong><small id="current-protection-site-status">Open the dashboard from a website tab to add it.</small></span><button class="button button-secondary" id="protect-current-site" type="button" disabled>Protect this website</button></div>
-          <div id="protected-sites-list" class="protected-sites-list"><p class="muted small">No websites selected yet.</p></div>
-        </article>
-        <div class="grid-two section-gap">
-          <article class="panel"><div class="panel-header"><div><div class="eyebrow">CATEGORY 01</div><h3>Ads & trackers</h3></div><span class="icon-tile">▧</span></div><p class="muted">Blocks selected third-party ad delivery and popunder networks. Critical payment, login and anti-bot domains have explicit allow exceptions.</p><p class="muted small">12 packaged rules · 10 block · 2 safeguards · 301 added domains · active by default when supported.</p><p class="muted small" id="protection-ads-status">Active by default when the browser protection API is available.</p></article>
-          <article class="panel"><div class="panel-header"><div><div class="eyebrow">CATEGORY 02</div><h3>Cryptominer protection</h3></div><span class="icon-tile">◈</span></div><p class="muted">Blocks selected known mining domains and recognizable miner script/worker paths. It cannot detect every miner hosted on an unrelated first-party domain.</p><p class="muted small">57 packaged rules · 108 added miner domains · 42 resource signatures · active by default when the browser protection API is available.</p><p class="muted small" id="protection-crypto-status">Active by default when the browser protection API is available.</p></article>
-        </div>
-        <article class="panel section-gap" id="filter-source-manager">
-          <div class="panel-header"><div><div class="eyebrow">CUSTOM FILTERS</div><h3>Filter source subscriptions</h3></div><span class="status-pill status-neutral">MANUAL UPDATE · 8 SOURCES MAX</span></div>
-          <p class="muted">Add an HTTPS plain-text filter URL. LocalCache imports only domain-blocking hosts-file entries and a conservative ABP subset. New sources are saved disabled and never execute downloaded code. Publisher and licence details are supplied by you and are not independently verified by LocalCache.</p>
-          <div class="source-add-grid">
-            <label class="field-label" for="filter-source-url">HTTPS filter URL<input id="filter-source-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://filters.example.org/list.txt" maxlength="2048"></label>
-            <label class="field-label" for="filter-source-name">Display name<input id="filter-source-name" type="text" autocomplete="off" placeholder="My filter list" maxlength="80"></label>
-            <label class="field-label" for="filter-source-publisher">Publisher / maintainer<input id="filter-source-publisher" type="text" autocomplete="off" placeholder="Organization or maintainer" maxlength="120"></label>
-            <label class="field-label" for="filter-source-publisher-url">Publisher website<input id="filter-source-publisher-url" type="url" autocomplete="off" placeholder="https://publisher.example.org" maxlength="2048"></label>
-            <label class="field-label" for="filter-source-license">Licence<input id="filter-source-license" type="text" autocomplete="off" placeholder="e.g. CC0, GPL-3.0, custom" maxlength="120"></label>
-            <label class="field-label" for="filter-source-license-url">Licence reference<input id="filter-source-license-url" type="url" autocomplete="off" placeholder="https://example.org/license" maxlength="2048"></label>
-            <button class="button button-primary" id="filter-source-add" type="button">Fetch & add</button>
-          </div>
-          <p class="muted small">A “Reviewed by you” badge records your own review only. It is not a LocalCache endorsement, security certification or licence verification.</p>
-          <p class="muted small" id="filter-source-feedback" role="status" aria-live="polite"></p>
-          <div id="filter-source-list" class="filter-source-list"><p class="muted small">Loading filter sources…</p></div>
-        </article>
-        <article class="panel section-gap">
-          <div class="panel-header"><div><div class="eyebrow">RULE DIAGNOSTICS</div><h3>Which rules matched?</h3></div><span class="status-pill status-neutral">CURRENT TAB</span></div>
-          <p class="muted">Inspect recent LocalCache rule matches for the website that opened this dashboard. The report explains the matched rule criteria and source. This report does not expose or store full request URLs. Matched-rule diagnostics depend on the browser API and may be limited by the browser or current permissions.</p>
-          <button class="button button-secondary" id="matched-rules-check" type="button">Check current website</button>
-          <div id="matched-rules-results" class="matched-rules-results" role="status" aria-live="polite"><p class="muted small">No diagnostic check has been run yet.</p></div>
-        </article>
-        <article class="panel section-gap"><h3>Not included in this release</h3><p class="muted">Query-parameter cleaning can break signed download URLs, authentication flows and referral-sensitive links, so it remains disabled for separate review. Cosmetic banner removal and popup protection is configured separately above.</p></article>
-        <article class="panel section-gap" id="popup-protection-panel">
-          <div class="panel-header"><div><div class="eyebrow">POPUP PROTECTION</div><h3>Unwanted pop-ups and duplicate windows</h3></div><span class="status-pill status-neutral">USER-CONTROLLED</span></div>
-          <p class="muted">Choose how LocalCache handles popup navigation targets. Unknown destinations are never closed automatically. The native browser popup blocker remains in control of popups it blocks before a target is created. LocalCache also rechecks the final top-level URL when a created popup starts at about:blank and navigates later.</p>
-          <label class="field-label" for="popup-protection-mode">Popup protection mode<select id="popup-protection-mode"><option value="off">Off</option><option value="enforce">Enforce my rules and confirmed duplicates</option></select></label>
-          <p class="muted small" id="popup-protection-status">Checking popup APIs and permissions…</p>
-          <div class="notice-panel"><div class="notice-icon">i</div><div><strong>How enforcement works</strong><p class="muted">LocalCache closes destinations you explicitly add to the blocked list, unless the destination is on your allowlist. It can also close additional identical windows when one exact trusted click is proven to have opened duplicate targets. It does not close unrelated or unattributed popups just because they are unfamiliar.</p></div></div>
-          <p class="muted small" id="popup-observation-status">Duplicate detection requires website access and navigation-event permission. Explicit domain rules require only optional webNavigation. If a browser does not expose a final-commit event, LocalCache can only check the initial popup destination.</p>
-          <div class="grid-two section-gap">
-            <div><h4>Blocked popup destinations</h4><label class="field-label" for="popup-blocked-domain">Domain or origin<input id="popup-blocked-domain" type="text" autocomplete="off" spellcheck="false" placeholder="unwanted.example" maxlength="2048"></label><button class="button button-secondary" id="popup-block-add" type="button">Add to blocklist</button><div id="popup-blocked-list" class="protected-sites-list"></div></div>
-            <div><h4>Allowed popup destinations</h4><label class="field-label" for="popup-allowed-domain">Domain or origin<input id="popup-allowed-domain" type="text" autocomplete="off" spellcheck="false" placeholder="login.example.com" maxlength="2048"></label><button class="button button-secondary" id="popup-allow-add" type="button">Add to allowlist</button><div id="popup-allowed-list" class="protected-sites-list"></div></div>
-          </div>
-          <p class="muted small">Allowlist entries take precedence over blocklist entries and duplicate-popup enforcement. Domain rules cover the exact hostname and its subdomains. Up to 50 entries per list. Rules are stored locally and included in encrypted profile backups.</p>
-          <p class="muted small" id="popup-protection-feedback" role="status" aria-live="polite"></p>
-        </article>
-        <p class="muted small" id="protection-feedback" role="status" aria-live="polite"></p>
-      </section>
-      <section class="view" id="view-downloads"><div class="page-intro"><div class="eyebrow">TRANSFER</div><h2>Downloads</h2><p>Manage LocalCache queue jobs and browser-native downloads. Exact-click interception activates automatically when the complete permission and API requirements are available; segmented transfers require strict range and validator checks, with native fallback when any requirement is not met.</p></div><div class="panel downloads-panel"><div id="downloads-manager"></div></div></section>
-      <section class="view" id="view-performance"><div class="page-intro"><div class="eyebrow">OPTIMIZE</div><h2>Performance</h2><p>Local-first performance measurement and conservative optimizations.</p></div><div class="empty-state"><span>⌁</span><h3>Not included in the 1.0.1 release</h3><p>Smart caching, freshness/revalidation, adaptive optimization, predictive DNS and performance measurement are not implemented in this release. This screen is intentionally unavailable rather than presenting a nonfunctional control.</p></div></section>
-      <section class="view" id="view-health"><div class="page-intro"><div class="eyebrow">UNDERSTAND & REPAIR</div><h2>Website health</h2><p>Observe first. Explain what can be fixed. Ask before impactful changes.</p></div><div class="empty-state"><span>♡</span><h3>Not included in the 1.0.1 release</h3><p>Website error diagnosis, recurrence learning, technology profiling and reversible page repairs are not implemented in this release. This screen is intentionally unavailable rather than presenting a nonfunctional control.</p></div></section>
-      <section class="view" id="view-learning">
-        <div class="page-intro"><div class="eyebrow">LOCAL LEARNING</div><h2>Learning</h2><p>Build a private, site-specific picture of eligible websites. Learning and automatic enrollment activate when the required website permissions are granted. LocalCache never acts on findings automatically.</p></div>
-        <article class="panel">
-          <div class="panel-header"><div><div class="eyebrow">PERMISSION-DERIVED SERVICE</div><h3>Local learning</h3></div><span id="learning-status-pill" class="status-pill status-success">ON · ACTIVE</span></div>
-          <p class="muted small">Local learning is active by default. Observation starts only on eligible, enrolled websites after the browser grants website and navigation permissions.</p>
-          <p id="learning-status" class="muted small" role="status" aria-live="polite">Learning waits for the required website/navigation permissions and eligible-site enrollment.</p>
-        </article>
-        <article class="panel section-gap">
-          <div class="panel-header"><div><div class="eyebrow">SITE ENROLLMENT</div><h3>Choose websites to learn</h3></div><span class="status-pill status-neutral">UP TO 50 SITES</span></div>
-          <p class="muted">Enrollment remains separate for every exact hostname. Eligible sites are added after a normal top-level visit; LocalCache never reads browser history or enumerates open tabs.</p>
-          <p class="muted small">Eligible exact hostnames are enrolled automatically after normal top-level visits, up to 50 sites. Sensitive-looking URLs, localhost, IP literals and reserved/internal hostnames are excluded. Browser history is never read and open tabs are never enumerated.</p>
-          <p id="learning-auto-enroll-status" class="muted small" role="status" aria-live="polite">Automatic enrollment is permission-gated and active by default.</p>
-          <div class="setting-row"><span><strong id="learning-current-site">Current website unavailable</strong><small>Only a normal HTTP/HTTPS tab can be added.</small></span><button id="learning-add-current" type="button" class="button button-secondary" disabled>Add current website</button></div>
-          <p id="learning-feedback" class="muted small" role="status" aria-live="polite"></p>
-          <div id="learning-sites-list" class="filter-source-list"><p class="muted small">Loading learning settings…</p></div>
-          <div class="backup-actions section-gap"><button id="learning-clear" type="button" class="button button-secondary">Clear all learning data</button></div>
-        </article>
-        <article class="panel section-gap learning-briefing-panel">
-          <div class="panel-header"><div><div class="eyebrow">LOCAL AUTOMATION</div><h3>Automatic learning briefing</h3></div><span class="status-pill status-success">AUTO-UPDATED</span></div>
-          <p class="muted">LocalCache automatically groups recent enrolled-site activity and behaviour evidence into a short review queue whenever Learning opens or refreshes. It runs entirely on this device and never decides to block, close or rewrite anything.</p>
-          <div id="learning-briefing-summary" class="learning-briefing-summary" role="status" aria-live="polite"></div>
-          <div id="learning-briefing-list" class="learning-briefing-list"></div>
-        </article>
-        <article class="panel section-gap">
-          <div class="panel-header"><div><div class="eyebrow">BEHAVIOUR INTELLIGENCE</div><h3>Evidence for review</h3></div><span class="status-pill status-neutral">NO AUTOMATIC ACTIONS</span></div>
-          <p class="muted">LocalCache observes coarse ad-like page markers and repeated multi-tab events linked to one exact trusted click. These are clues, not proof of malicious behaviour. Evidence frequency counts distinct calendar days, not repeated scans on one day; it is not a confidence score. Review each candidate and tell LocalCache whether it was genuinely unwanted.</p>
-          <div class="setting-row"><span><strong id="learning-report-site">Current website unavailable</strong><small>Report a visible advertisement that existing protection did not remove.</small></span><button id="learning-report-ad" type="button" class="button button-secondary" disabled>Report ad still visible</button></div>
-          <p class="muted small" id="learning-intelligence-feedback" role="status" aria-live="polite"></p>
-          <div id="learning-intelligence-list" class="filter-source-list"><p class="muted small">No behaviour candidates recorded yet.</p></div>
-        </article>
-        <article class="panel section-gap">
-          <h3>What is stored</h3>
-          <p class="muted">For enrolled sites, LocalCache stores the exact hostname, coarse daily navigation counts, ad-marker categories, and aggregate counts of multi-tab events tied to one trusted click. Full URLs are used only transiently for exact-click correlation; they are not persisted. Advertisement hints contain no page text, raw element attributes or frame URLs. It does not store full URLs, query strings or page titles. Private/incognito tabs are skipped.</p>
-          <p class="muted">Learning data is encrypted at rest using a key derived from your LocalCache Install Code and is included in encrypted .lcb backups. It remains on this device unless you export a backup. A compromised browser or computer may still access data while LocalCache is using it.</p>
-          <p class="muted">Sensitive-looking hostnames, paths and destinations are excluded automatically. This heuristic is not perfect; do not enroll banking, payment, health, identity, tax or other sensitive websites. Multi-window observations require a short-lived exact click match and at least two new targets from the same opener frame. Ambiguous correlations are ignored.</p>
-        </article>
-        <article class="panel section-gap">
-          <h3>No automatic actions in this release</h3>
-          <p class="muted">Learning remains observation-only and does not activate blocking, close tabs, change website content, rewrite requests or apply performance optimizations. Network filtering is controlled by the global pause and site-scope controls in Protection. Candidate feedback does not activate a rule. Any future learning-based mitigation must be narrowly scoped, confidence-gated, reversible and separately tested.</p>
-        </article>
-      </section>
-      <section class="view" id="view-websites"><div class="page-intro"><div class="eyebrow">PER-SITE CONTROL</div><h2>Websites</h2><p>Manage individual site preferences without broad domain trust exceptions.</p></div><article class="panel"><h3>Current website</h3><p id="website-entry" class="muted">No standard website tab detected.</p><button id="site-toggle-secondary" type="button" class="button button-secondary" disabled>Pause on this website</button></article></section>
-      <section class="view" id="view-settings">
-        <div class="page-intro"><div class="eyebrow">CONTROL</div><h2>Settings & privacy</h2><p>Local-first controls and transparent permission boundaries.</p></div>
-        <article class="panel">
-          <h3>Website access</h3>
-          <p class="muted">The toolbar popup uses temporary active-tab access when you invoke it. The consolidated permission request asks for the optional capabilities declared by this browser package. HTTP/HTTPS website access and navigation metadata support site-scoped learning and exact-click correlation. Permissions are reconciled automatically when granted or revoked; reload open pages if a browser does not immediately register its observer.</p>
-          <div class="setting-row"><span><strong>Website access</strong><small id="host-access-status">Checking permission…</small></span><button id="grant-site-access" type="button" class="button button-secondary">Review supported permissions</button></div>
-        </article>
-        <article class="panel section-gap" id="install-identity-panel">
-          <div class="eyebrow">PORTABLE IDENTITY</div><h3>Your LocalCache Install Code</h3>
-          <p class="muted">This randomly generated 128-bit code protects encrypted LocalCache backups. Reveal it when you need to move your profile to another computer. It is stored locally only as ciphertext, protected by a non-exportable browser key.</p>
-          <div class="install-code-actions">
-            <button id="install-code-reveal" type="button" class="button button-secondary">Show Install Code</button>
-            <button id="install-code-copy" type="button" class="button button-secondary" disabled>Copy code</button>
-          </div>
-          <div id="install-code-value" class="install-code-value" hidden aria-live="polite"></div>
-          <p id="install-code-feedback" class="muted small" role="status" aria-live="polite">Your code has not been revealed in this dashboard.</p>
-          <p class="muted small">Keep a copy somewhere private. LocalCache has no recovery server or hidden bypass. Anyone with both the backup file and its Install Code can decrypt that backup. A compromised browser or computer can still expose data while LocalCache is using it.</p>
-        </article>
-        <article class="panel section-gap" id="profile-backup-panel">
-          <div class="eyebrow">ENCRYPTED PORTABILITY</div><h3>Export or restore your LocalCache profile</h3>
-          <p class="muted">New backups are encrypted locally with AES-256-GCM. Use the same Install Code when restoring on another browser or computer. The backup includes LocalCache preferences, selected websites, per-site pause preferences, activity, custom filter subscriptions and your encrypted local-learning profile.</p>
-          <div class="backup-actions">
-            <button id="backup-export" type="button" class="button button-primary">Download encrypted backup</button>
-            <label for="backup-file" class="button button-secondary">Choose backup file</label>
-            <input id="backup-file" type="file" accept=".lcb,.json,application/json" hidden>
-            <button id="backup-restore" type="button" class="button button-secondary" disabled>Restore backup</button>
-          </div>
-          <label class="field-label backup-code-row" for="backup-install-code">Install Code for a backup from another device
-            <input id="backup-install-code" type="password" autocomplete="off" spellcheck="false" maxlength="80" placeholder="Paste the source device's Install Code">
-          </label>
-          <p class="muted small">Leave the Install Code field empty when restoring a backup created by this same LocalCache installation. For a different device, enter the code shown on the original installation.</p>
-          <p id="backup-file-name" class="muted small">No backup file selected.</p>
-          <p id="backup-feedback" class="muted small" role="status" aria-live="polite">New exports are encrypted. Older v0.5.1 JSON backups remain importable but are unencrypted and will be clearly identified before restore.</p>
-          <div class="notice-panel backup-notice"><div class="notice-icon">i</div><div><strong>What is and is not transferred</strong><p class="muted">This moves LocalCache-managed preferences, site selections, activity, filter-source data and encrypted local-learning data. LocalCache does not store a complete visited-site history. Browser history, cookies, passwords, bookmarks, downloaded files, open sessions and browser permission grants are not included. After restoring on another computer, re-grant optional permissions you want to use. Automatic filter updates remain paused until reviewed and enabled on that browser.</p></div></div>
-        </article>
-        <article class="panel section-gap">
-          <h3>Data handling</h3>
-          <p class="muted">Exact click destinations are held only in short-lived service-worker memory for correlation. They are not written to extension storage, the activity log or a remote service.</p>
-          <div class="setting-row setting-row-static"><span><strong>Remote telemetry</strong><small>No LocalCache telemetry endpoint is configured.</small></span><span class="mini-state">NONE</span></div>
-          <div class="setting-row setting-row-static"><span><strong>Click intent retention</strong><small>Ephemeral in-memory correlation with expiry.</small></span><span class="mini-state">SHORT-LIVED</span></div>
-        </article>
-      </section>
-
-      <footer class="main-footer"><span>LocalCache Next · 1.0.1</span><span>Built local-first. Designed to be reversible.</span></footer>
-    </main>
-  </div>
-  <script type="module" src="dashboard.js"></script>
-</body>
-</html>
+LocalCache Dashboard
+LocalCacheNext · 1.0.1
+WORKSPACE
+◫ Overview
+⬡ Protection
+↓ Downloads
+⌁ Performance
+♡ Website health
+⌁ Learning
+▤ Websites
+PREFERENCES
+⚙ Settings & privacy
+Permission-first build
+1.0.1 · Multi-browser packages
+LOCALCACHE / OVERVIEW
+Overview
+BROWSER QA RELEASELocalCache: On
+YOUR BROWSING WORKSPACE
+Safer, clearer browsing starts here.
+One place for protection, downloads, performance and website health.
+LC
+FIRST-RUN PERMISSIONS
+Activate supported LocalCache services
+ONE-TIME CONSENT
+Grant the optional permissions needed by the features supported in this browser. LocalCache will activate each feature as soon as its required permissions and APIs are available.
+Ads & trackers protectionExpanded ad-network and cryptominer network rules across all websites.
+Cryptominer protectionPackaged miner-domain and resource-signature rules across all websites.
+Local learning & auto-enrollmentCoarse, encrypted, site-specific learning for eligible websites.
+Click intelligenceExact-click, multi-tab observation for review only.
+i
+One permission request for supported capabilities
+LocalCache requests the optional permissions declared by this browser package together. Only capabilities actually granted and supported by the browser activate. HTTP/HTTPS access enables site-scoped learning and exact-click correlation; Downloads, alarms and webRequest enable the download workflow. Filter sources are still added and reviewed manually. LocalCache keeps its learning summaries and queue data locally.
+Unimplemented modules remain clearly marked as unavailable. A single browser permission request activates the capabilities this browser supports; services missing any required permission remain inactive; other fully permitted services activate and are reported in Settings.
+Grant supported permissions
+The browser permission prompt is authoritative. Each supported feature activates automatically when all required permissions and APIs are available.
+CURRENT WEBSITE
+Not available
+UNAVAILABLE
+Open a regular website tab to see its LocalCache status.
+Pause on this website
+GLOBAL PREFERENCE
+LocalCache enabled
+◉
+Master switch for the protection and observation features managed by LocalCache. Supported features activate automatically after the consolidated permission request.
+Enable LocalCacheDisables active protection categories when switched off
+PRODUCT AREAS
+Everything in one workspace
+1.0.1 feature scope
+⬡
+Protection
+Ad and tracker rules, popup intelligence, site exceptions.
+AVAILABLE · PERMISSION-BASED
+↓
+Downloads
+Manage native downloads, track progress, retry and organize history.
+QUEUE + NATIVE FALLBACK · PERMISSION-BASED
+⌁
+Performance
+Early Core Web Vitals signals and resource-load summaries are now observed locally. Smart response caching and adaptive optimization remain in development.
+OBSERVATION ALPHA · CACHE PENDING
+♡
+Website health
+Coarse resource and JavaScript error counts plus technology hints are collected locally. Diagnosis and reversible repairs remain in development.
+OBSERVATION ALPHA · REPAIR PENDING
+i
+Permission-first source · performance/health foundation
+Use this build to test Protection, popup controls, filter-source management, encrypted local learning, profile backup, persistent Downloads and the new local-only site-observation foundation. Smart response caching, adaptive optimization, automated diagnosis and reversible repairs are not included yet. Runtime results must be recorded separately for every browser; automated tests are not browser certification.
+PROTECT
+Protection
+Choose the coverage scope and manage per-site exclusions. Packaged protection categories are active by default whenever the browser grants the required protection permission.
+PROTECTION ENGINE
+Checking rulesets…
+CHECKING
+Checking whether the browser has loaded the LocalCache rulesets.
+i
+Starter coverage, not a complete ad blocker
+The initial bundle contains a conservative starter set: 12 ad/tracker rules (10 block rules and 2 safeguards), plus 57 cryptominer rules. It does not catch every ad or tracker. No remote filter subscriptions are enabled yet. The default scope is All websites; switch to Selected websites to restrict coverage to websites you explicitly add. Selected-site network scoping is runtime-checked. On browsers without verified top-level scope, choose All websites to activate network rules. The install-time Declarative Net Request permission warns that the extension can block content on any page; LocalCache applies its rules only within your selected scope unless you explicitly choose All websites. Safari uses a reduced, precompiled rule subset: one initiator-scoped allow safeguard is omitted because it is outside the documented Safari condition subset. Review the Safari package notes and test sensitive login/payment flows before relying on it.
+COVERAGE SCOPE
+Where should LocalCache protect?
+SELECTED SITES
+Protection scopeSelected websitesAll websites
+All websites are protected by default. Selected websites limits coverage to exact sites you add and their embedded frames and subdomains.
+Current websiteOpen the dashboard from a website tab to add it.Protect this website
+No websites selected yet.
+CATEGORY 01
+Ads & trackers
+▧
+Blocks selected third-party ad delivery and popunder networks. Critical payment, login and anti-bot domains have explicit allow exceptions.
+12 packaged rules · 10 block · 2 safeguards · 301 added domains · active by default when supported.
+Active by default when the browser protection API is available.
+CATEGORY 02
+Cryptominer protection
+◈
+Blocks selected known mining domains and recognizable miner script/worker paths. It cannot detect every miner hosted on an unrelated first-party domain.
+57 packaged rules · 108 added miner domains · 42 resource signatures · active by default when the browser protection API is available.
+Active by default when the browser protection API is available.
+CUSTOM FILTERS
+Filter source subscriptions
+MANUAL UPDATE · 8 SOURCES MAX
+Add an HTTPS plain-text filter URL. LocalCache imports only domain-blocking hosts-file entries and a conservative ABP subset. New sources are saved disabled and never execute downloaded code. Publisher and licence details are supplied by you and are not independently verified by LocalCache.
+HTTPS filter URL
+Display name
+Publisher / maintainer
+Publisher website
+Licence
+Licence reference
+Fetch & add
+A “Reviewed by you” badge records your own review only. It is not a LocalCache endorsement, security certification or licence verification.
+Loading filter sources…
+RULE DIAGNOSTICS
+Which rules matched?
+CURRENT TAB
+Inspect recent LocalCache rule matches for the website that opened this dashboard. The report explains the matched rule criteria and source. This report does not expose or store full request URLs. Matched-rule diagnostics depend on the browser API and may be limited by the browser or current permissions.
+Check current website
+No diagnostic check has been run yet.
+Not included in this release
+Query-parameter cleaning can break signed download URLs, authentication flows and referral-sensitive links, so it remains disabled for separate review. Cosmetic banner removal and popup protection is configured separately above.
+POPUP PROTECTION
+Unwanted pop-ups and duplicate windows
+USER-CONTROLLED
+Choose how LocalCache handles popup navigation targets. Unknown destinations are never closed automatically. The native browser popup blocker remains in control of popups it blocks before a target is created. LocalCache also rechecks the final top-level URL when a created popup starts at about:blank and navigates later.
+Popup protection modeOffEnforce my rules and confirmed duplicates
+Checking popup APIs and permissions…
+i
+How enforcement works
+LocalCache closes destinations you explicitly add to the blocked list, unless the destination is on your allowlist. It can also close additional identical windows when one exact trusted click is proven to have opened duplicate targets. It does not close unrelated or unattributed popups just because they are unfamiliar.
+Duplicate detection requires website access and navigation-event permission. Explicit domain rules require only optional webNavigation. If a browser does not expose a final-commit event, LocalCache can only check the initial popup destination.
+Blocked popup destinations
+Domain or originAdd to blocklist
+Allowed popup destinations
+Domain or originAdd to allowlist
+Allowlist entries take precedence over blocklist entries and duplicate-popup enforcement. Domain rules cover the exact hostname and its subdomains. Up to 50 entries per list. Rules are stored locally and included in encrypted profile backups.
+TRANSFER
+Downloads
+Manage LocalCache queue jobs and browser-native downloads. Exact-click interception activates automatically when the complete permission and API requirements are available; segmented transfers require strict range and validator checks, with native fallback when any requirement is not met.
+OBSERVE · MEASURE
+Performance
+Early-session measurements from ordinary page visits. LocalCache samples LCP, CLS, an estimated INP and navigation timing. It does not rewrite requests or change page behavior in this milestone.
+CURRENT WEBSITE
+No website selected
+WAITING FOR DATA
+Open a website and allow it to finish loading. Measurements are recorded locally after eligible visits.
+Time to first byte—TTFB
+First contentful paint—FCP
+Largest contentful paint—LCP
+Interaction to next paint—Estimated INP (40 ms event threshold)
+Cumulative layout shift—CLS
+Resource and long-task summaries will appear after an eligible page sample.
+The collector sends an early-session sample (normally after five seconds, with a 15-second cap). Later interactions and layout shifts may be missed. Daily values are local arithmetic averages, not the 75th-percentile field data used in Google’s Core Web Vitals reporting. Treat these as review signals, not official scores.
+CAPABILITY BOUNDARY
+Cache and optimization engine
+NOT YET IMPLEMENTED
+This milestone measures page performance but does not claim to cache or revalidate website responses. Browser response interception differs materially by engine: LocalCache will only enable a cache backend where the browser exposes a documented, safe response-stream API. Adaptive page rewriting and predictive DNS remain disabled.
+UNDERSTAND · REVIEW
+Website health
+Observation only. These signals help explain what happened during a visit; they are not proof of a site defect.
+CURRENT WEBSITE
+No website selected
+WAITING FOR DATA
+LocalCache records coarse browser-observed errors and approved technology labels. It does not include page text, form contents, stack traces or full resource URLs.
+Failed resources—
+JavaScript errors—
+Unhandled rejections—
+Long tasks—
+Detected technologies
+No technology profile recorded yet.
+EVIDENCE-BASED REVIEW
+Possible contributors
+HINTS · NOT DIAGNOSES
+Hints are generated from the coarse sample for the current website. They do not identify a root cause and never trigger a repair.
+No review hints yet. Open an eligible website and allow the sample to finish.
+LOCAL DATA CONTROL
+Site observation history
+LOCAL ONLY
+No local site observations yet.
+No observations yet.
+Clear all site insights
+SAFE REPAIR ROADMAP
+Reviewed, reversible changes
+NOT YET IMPLEMENTED
+LocalCache does not automatically repair websites, inject custom CSS or suppress errors. Those controls will only be added with explicit per-site approval, a preview, a clear undo action and compatibility tests.
+LOCAL LEARNING
+Learning
+Build a private, site-specific picture of eligible websites. Learning and automatic enrollment activate when the required website permissions are granted. LocalCache never acts on findings automatically.
+PERMISSION-DERIVED SERVICE
+Local learning
+ON · ACTIVE
+Local learning is active by default. Observation starts only on eligible, enrolled websites after the browser grants website and navigation permissions.
+Learning waits for the required website/navigation permissions and eligible-site enrollment.
+SITE ENROLLMENT
+Choose websites to learn
+UP TO 50 SITES
+Enrollment remains separate for every exact hostname. Eligible sites are added after a normal top-level visit; LocalCache never reads browser history or enumerates open tabs.
+Eligible exact hostnames are enrolled automatically after normal top-level visits, up to 50 sites. Sensitive-looking URLs, localhost, IP literals and reserved/internal hostnames are excluded. Browser history is never read and open tabs are never enumerated.
+Automatic enrollment is permission-gated and active by default.
+Current website unavailableOnly a normal HTTP/HTTPS tab can be added.Add current website
+Loading learning settings…
+Clear all learning data
+LOCAL AUTOMATION
+Automatic learning briefing
+AUTO-UPDATED
+LocalCache automatically groups recent enrolled-site activity and behaviour evidence into a short review queue whenever Learning opens or refreshes. It runs entirely on this device and never decides to block, close or rewrite anything.
+BEHAVIOUR INTELLIGENCE
+Evidence for review
+NO AUTOMATIC ACTIONS
+LocalCache observes coarse ad-like page markers and repeated multi-tab events linked to one exact trusted click. These are clues, not proof of malicious behaviour. Evidence frequency counts distinct calendar days, not repeated scans on one day; it is not a confidence score. Review each candidate and tell LocalCache whether it was genuinely unwanted.
+Current website unavailableReport a visible advertisement that existing protection did not remove.Report ad still visible
+No behaviour candidates recorded yet.
+What is stored
+For enrolled sites, LocalCache stores the exact hostname, coarse daily navigation counts, ad-marker categories, and aggregate counts of multi-tab events tied to one trusted click. Full URLs are used only transiently for exact-click correlation; they are not persisted. Advertisement hints contain no page text, raw element attributes or frame URLs. It does not store full URLs, query strings or page titles. Private/incognito tabs are skipped.
+Learning data is encrypted at rest using a key derived from your LocalCache Install Code and is included in encrypted .lcb backups. It remains on this device unless you export a backup. A compromised browser or computer may still access data while LocalCache is using it.
+Sensitive-looking hostnames, paths and destinations are excluded automatically. This heuristic is not perfect; do not enroll banking, payment, health, identity, tax or other sensitive websites. Multi-window observations require a short-lived exact click match and at least two new targets from the same opener frame. Ambiguous correlations are ignored.
+No automatic actions in this release
+Learning remains observation-only and does not activate blocking, close tabs, change website content, rewrite requests or apply performance optimizations. Network filtering is controlled by the global pause and site-scope controls in Protection. Candidate feedback does not activate a rule. Any future learning-based mitigation must be narrowly scoped, confidence-gated, reversible and separately tested.
+PER-SITE CONTROL
+Websites
+Manage individual site preferences without broad domain trust exceptions.
+Current website
+No standard website tab detected.
+Pause on this website
+CONTROL
+Settings & privacy
+Local-first controls and transparent permission boundaries.
+Website access
+The toolbar popup uses temporary active-tab access when you invoke it. The consolidated permission request asks for the optional capabilities declared by this browser package. HTTP/HTTPS website access and navigation metadata support site-scoped learning and exact-click correlation. Permissions are reconciled automatically when granted or revoked; reload open pages if a browser does not immediately register its observer.
+Website accessChecking permission…Review supported permissions
+PORTABLE IDENTITY
+Your LocalCache Install Code
+This randomly generated 128-bit code protects encrypted LocalCache backups. Reveal it when you need to move your profile to another computer. It is stored locally only as ciphertext, protected by a non-exportable browser key.
+Show Install Code
+Copy code
+Your code has not been revealed in this dashboard.
+Keep a copy somewhere private. LocalCache has no recovery server or hidden bypass. Anyone with both the backup file and its Install Code can decrypt that backup. A compromised browser or computer can still expose data while LocalCache is using it.
+ENCRYPTED PORTABILITY
+Export or restore your LocalCache profile
+New backups are encrypted locally with AES-256-GCM. Use the same Install Code when restoring on another browser or computer. The backup includes LocalCache preferences, selected websites, per-site pause preferences, activity, custom filter subscriptions and your encrypted local-learning profile. Performance and website-health summaries are not included; they remain in this browser profile and are not encrypted by the profile backup.
+Download encrypted backup
+Choose backup file
+Restore backup
+Install Code for a backup from another device
+Leave the Install Code field empty when restoring a backup created by this same LocalCache installation. For a different device, enter the code shown on the original installation.
+No backup file selected.
+New exports are encrypted. Older v0.5.1 JSON backups remain importable but are unencrypted and will be clearly identified before restore.
+i
+What is and is not transferred
+This moves LocalCache-managed preferences, site selections, activity, filter-source data and encrypted local-learning data. LocalCache does not store a complete visited-site history. Browser history, cookies, passwords, bookmarks, downloaded files, open sessions and browser permission grants are not included. After restoring on another computer, re-grant optional permissions you want to use. Automatic filter updates remain paused until reviewed and enabled on that browser.
+Data handling
+Exact click destinations are held only in short-lived service-worker memory for correlation. They are not written to extension storage, the activity log or a remote service.
+Remote telemetryNo LocalCache telemetry endpoint is configured.NONE
+Click intent retentionEphemeral in-memory correlation with expiry.SHORT-LIVED
+LocalCache Next · 1.0.1Built local-first. Designed to be reversible.

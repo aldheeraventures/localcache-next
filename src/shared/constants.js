@@ -81,7 +81,10 @@ export const COMMANDS = Object.freeze({
   DOWNLOAD_QUEUE_CANCEL: 'download:queue-cancel',
   DOWNLOAD_QUEUE_SAVED: 'download:queue-saved',
   DOWNLOAD_RECORD_CLICK: 'download:record-click',
-  DOWNLOAD_OBSERVER_STATUS: 'download:observer-status'
+  DOWNLOAD_OBSERVER_STATUS: 'download:observer-status',
+  SITE_INSIGHTS_RECORD: 'site-insights:record',
+  SITE_INSIGHTS_GET: 'site-insights:get',
+  SITE_INSIGHTS_CLEAR: 'site-insights:clear'
 });
 
 export function createDefaultState() {

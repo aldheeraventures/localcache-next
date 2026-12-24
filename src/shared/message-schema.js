@@ -39,6 +39,8 @@ export function validateMessage(message) {
     case COMMANDS.LEARNING_CLEAR:
     case COMMANDS.DOWNLOAD_QUEUE_GET:
     case COMMANDS.DOWNLOAD_OBSERVER_STATUS:
+    case COMMANDS.SITE_INSIGHTS_GET:
+    case COMMANDS.SITE_INSIGHTS_CLEAR:
       return Object.keys(message).length === 1
         ? { ok: true }
         : { ok: false, error: 'This command does not accept additional fields.' };
@@ -164,6 +166,27 @@ export function validateMessage(message) {
         ? { ok: true } : { ok: false, error: 'The learning feedback selection is invalid.' };
     }
 
+
+    case COMMANDS.SITE_INSIGHTS_RECORD: {
+      const metrics = message.snapshot?.metrics;
+      const counts = message.snapshot?.counts;
+      const technologies = message.snapshot?.technologies;
+      const metricLimits = { ttfbMs: 600_000, fcpMs: 600_000, lcpMs: 600_000, inpMs: 600_000, cls: 10, domContentLoadedMs: 600_000, loadMs: 600_000 };
+      const countLimits = { resources: 10_000, scriptResources: 10_000, stylesheetResources: 10_000, imageResources: 10_000, fontResources: 10_000, fetchResources: 10_000, otherResources: 10_000, transferBytes: 500_000_000, failedResources: 10_000, scriptErrors: 10_000, unhandledRejections: 10_000, longTasks: 10_000, longTaskDurationMs: 600_000 };
+      const knownTechnologies = new Set(['react', 'vue', 'angular', 'nextjs', 'nuxt', 'svelte', 'gatsby', 'astro', 'wordpress', 'shopify', 'drupal', 'magento', 'webflow', 'wix', 'squarespace', 'laravel', 'django', 'rails', 'aspnet', 'jquery', 'bootstrap']);
+      const validMetrics = metrics && Object.keys(metrics).length === Object.keys(metricLimits).length
+        && Object.entries(metricLimits).every(([key, max]) => Object.hasOwn(metrics, key)
+          && (metrics[key] === null || (typeof metrics[key] === 'number' && Number.isFinite(metrics[key]) && metrics[key] >= 0 && metrics[key] <= max)));
+      const validCounts = counts && Object.keys(counts).length === Object.keys(countLimits).length
+        && Object.entries(countLimits).every(([key, max]) => Object.hasOwn(counts, key)
+          && Number.isSafeInteger(counts[key]) && counts[key] >= 0 && counts[key] <= max);
+      const validTechnologies = Array.isArray(technologies) && technologies.length <= 12
+        && technologies.every((item, index) => typeof item === 'string' && knownTechnologies.has(item) && technologies.indexOf(item) === index);
+      return validMetrics && validCounts && validTechnologies
+        && Object.keys(message).every((key) => ['type', 'snapshot'].includes(key))
+        && Object.keys(message.snapshot).every((key) => ['metrics', 'counts', 'technologies'].includes(key))
+        ? { ok: true } : { ok: false, error: 'The local website-insights snapshot is invalid.' };
+    }
 
     case COMMANDS.DOWNLOAD_QUEUE_ADD:
       return typeof message.url === 'string' && message.url.length > 0 && message.url.length <= 8_192

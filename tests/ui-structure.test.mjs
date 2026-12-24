@@ -114,8 +114,10 @@ test('first-run dashboard exposes one recommended setup action and honest servic
     assert.ok(ids(dashboardHtml).has(id), `expected dashboard element ${id}`);
   }
   assert.match(dashboardHtml, /Grant supported permissions/);
-  assert.match(dashboardHtml, /Not included in the 1\.0\.1 release/);
-  assert.match(dashboardHtml, /Performance\/caching and Website Health\/repair engines are not included/);
+  assert.match(dashboardHtml, /Core Web Vitals/);
+  assert.match(dashboardHtml, /Cache and optimization engine/);
+  assert.match(dashboardHtml, /NOT YET IMPLEMENTED/);
+  assert.match(dashboardJs, /SITE_INSIGHTS_GET/);
   assert.match(dashboardHtml, /Downloads, alarms and webRequest enable the download workflow/);
   assert.match(dashboardJs, /browserApi\.permissions\.request\(request\)/);
   assert.match(dashboardJs, /getDeclaredOptionalPermissions/);
@@ -155,4 +157,16 @@ test('dashboard is the sole combined permission request surface outside Opera ad
   assert.equal((dashboardJs.match(/browserApi\.permissions\.request\(request\)/g) ?? []).length, 1);
   assert.doesNotMatch(dashboardJs, /permissions\.request\(\{\s*permissions:\s*\['alarms'\]/);
   assert.doesNotMatch(dashboardJs, /permissions\.request\(\{\s*origins:/);
+});
+
+
+test('performance and health views expose local observation, privacy and clear-data controls', () => {
+  for (const id of ['metric-ttfb', 'metric-fcp', 'metric-lcp', 'metric-inp', 'metric-cls', 'health-failed-resources', 'health-script-errors', 'health-rejections', 'health-long-tasks', 'health-technologies', 'health-review-hints', 'site-insights-clear', 'insights-sites-list']) {
+    assert.ok(ids(dashboardHtml).has(id), `expected site insights element ${id}`);
+  }
+  assert.match(dashboardHtml, /does not rewrite requests or change page behavior/);
+  assert.match(dashboardHtml, /does not include page text, form contents, stack traces or full resource URLs/);
+  assert.match(dashboardJs, /SITE_INSIGHTS_CLEAR/);
+  assert.match(dashboardJs, /formatTechnologyName/);
+  assert.match(dashboardJs, /analyzeSiteHealth/);
 });
