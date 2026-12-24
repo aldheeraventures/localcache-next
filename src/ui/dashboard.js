@@ -27,6 +27,7 @@ function showView(name) {
   byId('page-title').textContent = titles[name] ?? 'Overview';
   byId('breadcrumb-current').textContent = (titles[name] ?? 'Overview').toUpperCase();
   downloadsManager?.setVisible(name === 'downloads');
+  if (name === 'health') refreshSiteCustomCss().catch(() => {});
 }
 
 function renderState(next) {
@@ -204,6 +205,114 @@ async function refreshSiteInsights() {
   if (!response?.ok) throw new Error(response?.error ?? 'Could not load local site insights.');
   siteInsights = Array.isArray(response.sites) ? response.sites : [];
   renderSiteInsights();
+}
+
+let savedSiteCss = '';
+
+function updateSiteCssControls() {
+  const available = Boolean(state?.currentSite && sourceTabId !== null && state?.globalEnabled && !state?.currentSitePaused);
+  for (const id of ['site-custom-css-input', 'site-custom-css-preview', 'site-custom-css-undo', 'site-custom-css-save', 'site-custom-css-clear']) {
+    const element = byId(id);
+    if (element) element.disabled = !available;
+  }
+  byId('site-custom-css-host').textContent = state?.currentSite ?? 'No website selected';
+  byId('site-custom-css-status').textContent = savedSiteCss ? 'SAVED LOCALLY' : 'NOT APPLIED';
+}
+
+async function refreshSiteCustomCss() {
+  if (sourceTabId === null || !state?.currentSite) {
+    savedSiteCss = '';
+    byId('site-custom-css-input').value = '';
+    updateSiteCssControls();
+    return;
+  }
+  const response = await sendMessage({
+    type: COMMANDS.SITE_CSS_GET,
+    sourceTabId,
+    hostname: state.currentSite
+  });
+  if (!response?.ok) {
+    byId('site-custom-css-feedback').textContent = response?.error ?? 'Custom CSS is unavailable for this tab.';
+    return;
+  }
+  savedSiteCss = response.css ?? '';
+  byId('site-custom-css-input').value = savedSiteCss;
+  byId('site-custom-css-feedback').textContent = savedSiteCss
+    ? 'Saved CSS loaded for this exact hostname. Preview edits before saving them.'
+    : 'No custom CSS is saved for this website.';
+  updateSiteCssControls();
+}
+
+async function previewSiteCustomCss() {
+  const css = byId('site-custom-css-input').value;
+  const button = byId('site-custom-css-preview');
+  button.disabled = true;
+  try {
+    const result = await sendMessage({ type: COMMANDS.SITE_CSS_PREVIEW, sourceTabId, hostname: state.currentSite, css });
+    if (!result?.ok) throw new Error(result?.error ?? 'Could not preview custom CSS.');
+    byId('site-custom-css-feedback').textContent = result.applied
+      ? `${result.ruleCount} CSS rule(s) previewed on this tab only. The saved version has not changed.`
+      : 'Preview could not reach the website tab. Reload the website, then try again.';
+  } catch (error) {
+    byId('site-custom-css-feedback').textContent = error.message;
+  } finally {
+    button.disabled = !state?.currentSite || sourceTabId === null || !state?.globalEnabled || state?.currentSitePaused;
+  }
+}
+
+async function undoSiteCustomCssPreview() {
+  if (sourceTabId === null || !state?.currentSite) return;
+  try {
+    const result = await sendMessage({ type: COMMANDS.SITE_CSS_PREVIEW, sourceTabId, hostname: state.currentSite, css: '' });
+    if (!result?.ok) throw new Error(result?.error ?? 'Could not undo the preview.');
+    byId('site-custom-css-feedback').textContent = 'Temporary preview removed. Saved CSS remains unchanged.';
+  } catch (error) {
+    byId('site-custom-css-feedback').textContent = error.message;
+  }
+}
+
+async function saveSiteCustomCss() {
+  const button = byId('site-custom-css-save');
+  button.disabled = true;
+  try {
+    const result = await sendMessage({
+      type: COMMANDS.SITE_CSS_SAVE,
+      sourceTabId,
+      hostname: state.currentSite,
+      css: byId('site-custom-css-input').value
+    });
+    if (!result?.ok) throw new Error(result?.error ?? 'Could not save custom CSS.');
+    savedSiteCss = result.css ?? '';
+    byId('site-custom-css-feedback').textContent = result.applied
+      ? 'Custom CSS saved locally for this hostname and applied to the current tab.'
+      : 'Custom CSS saved. Reload the website to apply it to this tab.';
+    updateSiteCssControls();
+  } catch (error) {
+    byId('site-custom-css-feedback').textContent = error.message;
+  } finally {
+    button.disabled = !state?.currentSite || sourceTabId === null || !state?.globalEnabled || state?.currentSitePaused;
+  }
+}
+
+async function clearSiteCustomCss() {
+  if (!state?.currentSite || sourceTabId === null) return;
+  if (!window.confirm(`Remove saved custom CSS for ${state.currentSite}?`)) return;
+  const button = byId('site-custom-css-clear');
+  button.disabled = true;
+  try {
+    const result = await sendMessage({ type: COMMANDS.SITE_CSS_CLEAR, sourceTabId, hostname: state.currentSite });
+    if (!result?.ok) throw new Error(result?.error ?? 'Could not remove saved CSS.');
+    savedSiteCss = '';
+    byId('site-custom-css-input').value = '';
+    byId('site-custom-css-feedback').textContent = result.applied
+      ? 'Saved custom CSS removed and cleared from the current tab.'
+      : 'Saved custom CSS removed. Reload the website to clear its current styles.';
+    updateSiteCssControls();
+  } catch (error) {
+    byId('site-custom-css-feedback').textContent = error.message;
+  } finally {
+    button.disabled = !state?.currentSite || sourceTabId === null || !state?.globalEnabled || state?.currentSitePaused;
+  }
 }
 
 async function clearSiteInsights() {
@@ -563,7 +672,9 @@ async function refresh() {
   });
   if (!response?.ok) throw new Error(response?.error ?? 'Could not load state.');
   renderState(response.state);
+  updateSiteCssControls();
   await refreshSiteInsights();
+  await refreshSiteCustomCss().catch((error) => { byId('site-custom-css-feedback').textContent = error.message; });
   await refreshLearning();
   await refreshFilterSources();
 }
@@ -1323,6 +1434,10 @@ if (welcomeMode) {
 }
 byId('recommended-setup').addEventListener('click', () => enableRecommendedSetup());
 byId('site-insights-clear').addEventListener('click', () => clearSiteInsights());
+byId('site-custom-css-preview').addEventListener('click', () => previewSiteCustomCss());
+byId('site-custom-css-undo').addEventListener('click', () => undoSiteCustomCssPreview());
+byId('site-custom-css-save').addEventListener('click', () => saveSiteCustomCss());
+byId('site-custom-css-clear').addEventListener('click', () => clearSiteCustomCss());
 
 for (const button of document.querySelectorAll('.nav-item[data-view]')) {
   button.addEventListener('click', () => showView(button.dataset.view));

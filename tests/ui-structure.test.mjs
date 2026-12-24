@@ -161,7 +161,7 @@ test('dashboard is the sole combined permission request surface outside Opera ad
 
 
 test('performance and health views expose local observation, privacy and clear-data controls', () => {
-  for (const id of ['metric-ttfb', 'metric-fcp', 'metric-lcp', 'metric-inp', 'metric-cls', 'health-failed-resources', 'health-script-errors', 'health-rejections', 'health-long-tasks', 'health-technologies', 'health-review-hints', 'site-insights-clear', 'insights-sites-list']) {
+  for (const id of ['metric-ttfb', 'metric-fcp', 'metric-lcp', 'metric-inp', 'metric-cls', 'health-failed-resources', 'health-script-errors', 'health-rejections', 'health-long-tasks', 'health-technologies', 'health-review-hints', 'site-insights-clear', 'insights-sites-list', 'site-custom-css-host', 'site-custom-css-input', 'site-custom-css-preview', 'site-custom-css-undo', 'site-custom-css-save', 'site-custom-css-clear', 'site-custom-css-feedback']) {
     assert.ok(ids(dashboardHtml).has(id), `expected site insights element ${id}`);
   }
   assert.match(dashboardHtml, /does not rewrite requests or change page behavior/);
@@ -169,4 +169,8 @@ test('performance and health views expose local observation, privacy and clear-d
   assert.match(dashboardJs, /SITE_INSIGHTS_CLEAR/);
   assert.match(dashboardJs, /formatTechnologyName/);
   assert.match(dashboardJs, /analyzeSiteHealth/);
+  assert.match(dashboardHtml, /Safety-limited editor/);
+  assert.match(dashboardHtml, /not encrypted/);
+  assert.match(dashboardJs, /SITE_CSS_PREVIEW/);
+  assert.match(dashboardJs, /SITE_CSS_SAVE/);
 });

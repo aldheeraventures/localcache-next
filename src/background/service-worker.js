@@ -17,6 +17,7 @@ import { attachNavigationEventListeners, detachNavigationEventListeners } from '
 import { createBackupEnvelope, prepareFilterSourcesForRestore, validateBackupEnvelope } from '../core/backup.js';
 import { InstallIdentityStore } from '../core/install-identity.js';
 import { SiteInsightsStore, summarizeSiteInsights, isEligibleSiteInsightsHostname } from '../core/site-insights-store.js';
+import { SiteCustomCssStore, validateSiteCustomCss } from '../core/site-custom-css-store.js';
 import { DownloadCoordinator } from './download-coordinator.js';
 import { LearningStore, LEARNING_KEY, createDefaultLearningState, localDayKey, shouldExcludeLearningUrl, isSensitiveLearningHostname } from '../core/learning-store.js';
 import { getAutoEnrollmentHostname } from '../core/learning-auto-enrollment.js';
@@ -28,6 +29,7 @@ const installIdentity = new InstallIdentityStore({ storageArea: browserApi.stora
 const downloadCoordinator = new DownloadCoordinator({ api: browserApi, installIdentity });
 const learningStore = new LearningStore(browserApi.storage.local, { getInstallCode: () => installIdentity.getOrCreate() });
 const siteInsightsStore = new SiteInsightsStore(browserApi.storage.local);
+const siteCustomCssStore = new SiteCustomCssStore(browserApi.storage.local);
 const learningNavigationDedup = new Map();
 const learningAdHintDedup = new Map();
 const clickIntents = new ClickIntentRegistry();
@@ -100,6 +102,37 @@ function safeHostname(rawUrl) {
     return ['http:', 'https:'].includes(url.protocol) ? url.hostname : null;
   } catch {
     return null;
+  }
+}
+
+async function getSiteCustomCssTarget(message, sender) {
+  if (!Number.isInteger(sender?.tab?.id) || sender.tab.openerTabId !== message.sourceTabId) {
+    throw new Error('Open Website Health from the LocalCache toolbar on the website you want to style.');
+  }
+  const tab = await browserApi.tabs.get(message.sourceTabId);
+  const hostname = safeHostname(tab?.url);
+  if (!isWebTab(tab) || tab.incognito !== false || !hostname || hostname !== message.hostname
+    || !isEligibleSiteInsightsHostname(hostname) || shouldExcludeLearningUrl(tab.url)) {
+    throw new Error('Custom CSS is available only for the current eligible public website. Refresh the dashboard if the website changed.');
+  }
+  const state = await store.read();
+  if (!state.globalEnabled || state.siteOverrides[hostname] === false) {
+    throw new Error('Enable LocalCache and resume this website before applying custom CSS.');
+  }
+  const hasHostAccess = await browserApi.permissions.contains({ origins: [...SITE_HOST_PATTERNS] });
+  if (!hasHostAccess) throw new Error('Grant HTTP/HTTPS website access before using custom CSS.');
+  return { tab, hostname };
+}
+
+async function sendSiteCustomCssToTab(tabId, type, css = '') {
+  try {
+    if (typeof browserApi.scripting?.executeScript === 'function') {
+      await browserApi.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['src/content/site-custom-css-observer.js'] });
+    }
+    await browserApi.tabs.sendMessage(tabId, { type, css }, { frameId: 0 });
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -523,6 +556,47 @@ async function handleMessage(message, sender) {
     case COMMANDS.SITE_INSIGHTS_CLEAR: {
       await siteInsightsStore.clear();
       return { ok: true };
+    }
+
+    case COMMANDS.SITE_CSS_GET: {
+      try {
+        const { hostname } = await getSiteCustomCssTarget(message, sender);
+        return { ok: true, hostname, css: await siteCustomCssStore.get(hostname) };
+      } catch (error) {
+        return { ok: false, error: error?.message ?? 'Could not load this website’s custom CSS.' };
+      }
+    }
+    case COMMANDS.SITE_CSS_PREVIEW: {
+      try {
+        const { tab, hostname } = await getSiteCustomCssTarget(message, sender);
+        const validated = validateSiteCustomCss(hostname, message.css);
+        if (!validated.ok) return { ok: false, error: validated.error };
+        const applied = await sendSiteCustomCssToTab(tab.id, 'site-css:preview', validated.css);
+        return { ok: true, applied, needsReload: !applied, ruleCount: validated.ruleCount };
+      } catch (error) {
+        return { ok: false, error: error?.message ?? 'Could not preview custom CSS.' };
+      }
+    }
+    case COMMANDS.SITE_CSS_SAVE: {
+      try {
+        const { tab, hostname } = await getSiteCustomCssTarget(message, sender);
+        const saved = await siteCustomCssStore.set(hostname, message.css);
+        const css = saved.sites.find((site) => site.hostname === hostname)?.css ?? '';
+        const applied = await sendSiteCustomCssToTab(tab.id, 'site-css:apply', css);
+        return { ok: true, applied, needsReload: !applied, css };
+      } catch (error) {
+        return { ok: false, error: error?.message ?? 'Could not save custom CSS.' };
+      }
+    }
+    case COMMANDS.SITE_CSS_CLEAR: {
+      try {
+        const { tab, hostname } = await getSiteCustomCssTarget(message, sender);
+        await siteCustomCssStore.remove(hostname);
+        const applied = await sendSiteCustomCssToTab(tab.id, 'site-css:clear', '');
+        return { ok: true, applied, needsReload: !applied };
+      } catch (error) {
+        return { ok: false, error: error?.message ?? 'Could not remove custom CSS.' };
+      }
     }
     case COMMANDS.RECORD_CLICK_INTENT: {
       if (!await ensureSiteObservationEnabled()) {

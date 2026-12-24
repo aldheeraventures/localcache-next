@@ -203,3 +203,14 @@ test('site-insights observer accepts bounded coarse metrics and rejects raw or u
   assert.equal(validateMessage({ type: COMMANDS.SITE_INSIGHTS_RECORD, snapshot: { ...snapshot, metrics: { ...snapshot.metrics, lcpMs: -1 } } }).ok, false);
   assert.equal(validateMessage({ type: COMMANDS.SITE_INSIGHTS_RECORD, snapshot: { ...snapshot, technologies: ['example-plugin'] } }).ok, false);
 });
+
+test('custom CSS commands require an exact eligible-site context and bounded payload', () => {
+  const context = { sourceTabId: 12, hostname: 'example.com' };
+  assert.equal(validateMessage({ type: COMMANDS.SITE_CSS_GET, ...context }).ok, true);
+  assert.equal(validateMessage({ type: COMMANDS.SITE_CSS_CLEAR, ...context }).ok, true);
+  assert.equal(validateMessage({ type: COMMANDS.SITE_CSS_PREVIEW, ...context, css: 'body { color: red; }' }).ok, true);
+  assert.equal(validateMessage({ type: COMMANDS.SITE_CSS_SAVE, ...context, css: '' }).ok, true);
+  assert.equal(validateMessage({ type: COMMANDS.SITE_CSS_SAVE, ...context, css: 'x'.repeat(12_001) }).ok, false);
+  assert.equal(validateMessage({ type: COMMANDS.SITE_CSS_PREVIEW, sourceTabId: 12, hostname: 'https://example.com', css: 'body { color: red; }' }).ok, false);
+  assert.equal(validateMessage({ type: COMMANDS.SITE_CSS_CLEAR, ...context, extra: true }).ok, false);
+});

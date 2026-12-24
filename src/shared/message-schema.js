@@ -167,6 +167,21 @@ export function validateMessage(message) {
     }
 
 
+    case COMMANDS.SITE_CSS_GET:
+    case COMMANDS.SITE_CSS_CLEAR:
+      return Number.isSafeInteger(message.sourceTabId) && message.sourceTabId >= 0
+        && isHostname(message.hostname)
+        && Object.keys(message).every((key) => ['type', 'sourceTabId', 'hostname'].includes(key))
+        ? { ok: true } : { ok: false, error: 'A valid source website tab and hostname are required.' };
+
+    case COMMANDS.SITE_CSS_PREVIEW:
+    case COMMANDS.SITE_CSS_SAVE:
+      return Number.isSafeInteger(message.sourceTabId) && message.sourceTabId >= 0
+        && isHostname(message.hostname)
+        && typeof message.css === 'string' && message.css.length <= 12_000
+        && Object.keys(message).every((key) => ['type', 'sourceTabId', 'hostname', 'css'].includes(key))
+        ? { ok: true } : { ok: false, error: 'A valid source website, hostname and bounded CSS string are required.' };
+
     case COMMANDS.SITE_INSIGHTS_RECORD: {
       const metrics = message.snapshot?.metrics;
       const counts = message.snapshot?.counts;

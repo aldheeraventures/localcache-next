@@ -84,7 +84,11 @@ export const COMMANDS = Object.freeze({
   DOWNLOAD_OBSERVER_STATUS: 'download:observer-status',
   SITE_INSIGHTS_RECORD: 'site-insights:record',
   SITE_INSIGHTS_GET: 'site-insights:get',
-  SITE_INSIGHTS_CLEAR: 'site-insights:clear'
+  SITE_INSIGHTS_CLEAR: 'site-insights:clear',
+  SITE_CSS_GET: 'site-css:get',
+  SITE_CSS_PREVIEW: 'site-css:preview',
+  SITE_CSS_SAVE: 'site-css:save',
+  SITE_CSS_CLEAR: 'site-css:clear'
 });
 
 export function createDefaultState() {

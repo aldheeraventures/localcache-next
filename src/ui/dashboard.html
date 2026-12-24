@@ -63,7 +63,7 @@
           <article class="feature-card"><span class="feature-icon">⬡</span><h3>Protection</h3><p>Ad and tracker rules, popup intelligence, site exceptions.</p><span class="feature-status">AVAILABLE · PERMISSION-BASED</span></article>
           <article class="feature-card"><span class="feature-icon">↓</span><h3>Downloads</h3><p>Manage native downloads, track progress, retry and organize history.</p><span class="feature-status">QUEUE + NATIVE FALLBACK · PERMISSION-BASED</span></article>
           <article class="feature-card"><span class="feature-icon">⌁</span><h3>Performance</h3><p>Early Core Web Vitals signals and resource-load summaries are now observed locally. Smart response caching and adaptive optimization remain in development.</p><span class="feature-status">OBSERVATION ALPHA · CACHE PENDING</span></article>
-          <article class="feature-card"><span class="feature-icon">♡</span><h3>Website health</h3><p>Coarse resource and JavaScript error counts plus technology hints are collected locally. Diagnosis and reversible repairs remain in development.</p><span class="feature-status">OBSERVATION ALPHA · REPAIR PENDING</span></article>
+          <article class="feature-card"><span class="feature-icon">♡</span><h3>Website health</h3><p>Coarse resource and JavaScript error counts plus technology hints are collected locally. Manual per-site custom CSS can be previewed and undone; automatic diagnosis and repair workflows remain in development.</p><span class="feature-status">OBSERVATION ALPHA · REPAIR PENDING</span></article>
         </div>
         <article class="panel notice-panel"><div class="notice-icon">i</div><div><strong>Permission-first source · performance/health foundation</strong><p class="muted">Use this build to test Protection, popup controls, filter-source management, encrypted local learning, profile backup, persistent Downloads and the new local-only site-observation foundation. Smart response caching, adaptive optimization, automated diagnosis and reversible repairs are not included yet. Runtime results must be recorded separately for every browser; automated tests are not browser certification.</p></div></article>
       </section>
@@ -167,9 +167,22 @@
           <div class="backup-actions section-gap"><button id="site-insights-clear" type="button" class="button button-secondary">Clear all site insights</button></div>
           <p id="site-insights-feedback" class="muted small" role="status" aria-live="polite"></p>
         </article>
-        <article class="panel section-gap">
-          <div class="panel-header"><div><div class="eyebrow">SAFE REPAIR ROADMAP</div><h3>Reviewed, reversible changes</h3></div><span class="status-pill status-neutral">NOT YET IMPLEMENTED</span></div>
-          <p class="muted">LocalCache does not automatically repair websites, inject custom CSS or suppress errors. Those controls will only be added with explicit per-site approval, a preview, a clear undo action and compatibility tests.</p>
+        <article class="panel section-gap" id="site-custom-css-panel">
+          <div class="panel-header"><div><div class="eyebrow">MANUAL · REVERSIBLE</div><h3>Custom CSS for <span id="site-custom-css-host">this website</span></h3></div><span class="status-pill status-neutral" id="site-custom-css-status">NOT APPLIED</span></div>
+          <p class="muted small">Write visual styles for the current website. Preview affects only the current tab. Save &amp; apply stores the rule locally for this exact hostname and reapplies it on eligible visits. Remove and undo are always available.</p>
+          <label class="field-label" for="site-custom-css-input">Your CSS</label>
+          <textarea id="site-custom-css-input" rows="7" spellcheck="false" maxlength="12000" placeholder="/* Example: improve readability */
+article { line-height: 1.65; }
+main { max-width: 75rem; margin-left: auto; margin-right: auto; }"></textarea>
+          <p class="muted small">Safety-limited editor: simple selectors and visual properties only. Remote URLs, imports, executable CSS features, nested blocks and complex selectors are rejected. This can still hide content or make a page harder to use, so preview first.</p>
+          <div class="backup-actions section-gap">
+            <button id="site-custom-css-preview" type="button" class="button button-secondary" disabled>Preview on this tab</button>
+            <button id="site-custom-css-undo" type="button" class="button button-secondary" disabled>Undo preview</button>
+            <button id="site-custom-css-save" type="button" class="button button-primary" disabled>Save &amp; apply</button>
+            <button id="site-custom-css-clear" type="button" class="button button-secondary" disabled>Remove saved CSS</button>
+          </div>
+          <p id="site-custom-css-feedback" class="muted small" role="status" aria-live="polite">Open the dashboard from an eligible website tab to edit its styles.</p>
+          <p class="muted small">Custom CSS is stored locally in this browser profile, is not encrypted and is not included in encrypted profile backups. It never loads a remote stylesheet or runs page JavaScript.</p>
         </article>
       </section>
       <section class="view" id="view-learning">

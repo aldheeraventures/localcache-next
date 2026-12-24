@@ -162,7 +162,7 @@ test('site-insights observer registers with HTTP/HTTPS host access alone and run
   const definition = calls.find(([name]) => name === 'register')[1][0];
   assert.equal(definition.id, SITE_INSIGHTS_OBSERVER_SCRIPT_ID);
   assert.deepEqual(definition.matches, SITE_HOST_PATTERNS);
-  assert.deepEqual(definition.js, ['src/content/site-insights-observer.js']);
+  assert.deepEqual(definition.js, ['src/content/site-insights-observer.js', 'src/content/site-custom-css-observer.js']);
   assert.equal(definition.runAt, 'document_idle');
   assert.equal(definition.allFrames, false);
   assert.equal(definition.persistAcrossSessions, true);

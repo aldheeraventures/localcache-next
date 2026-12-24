@@ -16,7 +16,7 @@ export const DOWNLOAD_CLICK_OBSERVER_DEFINITION = Object.freeze({
 export const SITE_INSIGHTS_OBSERVER_DEFINITION = Object.freeze({
   id: SITE_INSIGHTS_OBSERVER_SCRIPT_ID,
   matches: SITE_HOST_PATTERNS,
-  js: ['src/content/site-insights-observer.js'],
+  js: ['src/content/site-insights-observer.js', 'src/content/site-custom-css-observer.js'],
   runAt: 'document_idle',
   allFrames: false,
   persistAcrossSessions: true
