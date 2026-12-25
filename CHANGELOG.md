@@ -6,7 +6,7 @@
 - The observer stops on global/site pause, excludes sensitive/private/local contexts, and has an explicit clear-data control. The summary store is local but not encrypted and is not included in encrypted profile backups.
 - Added a manual per-host custom CSS editor with bounded visual properties, no remote URLs or executable CSS features, current-tab preview, preview undo, save/apply and removal. Custom CSS is local plaintext and excluded from encrypted profile backups.
 - Documented the browser-specific response-cache capability boundary. No transparent response cache or automatic page-rewriting optimization is claimed or enabled.
-- Automated verification with the custom CSS editor and regression tests: 405 passed, 0 failed, 0 skipped. Static checks passed (MV3, 9 manifest resources, 54 JavaScript files); all 10 browser-target packages plus the source archive built and passed ZIP validation. No real-browser runtime certification is implied.
+- Automated verification after the Manifest V3 browser-target fix: 409 passed, 0 failed, 0 skipped. Static checks passed (Chromium service_worker-only manifest, 8 manifest resources, 55 JavaScript files); all 10 browser-target packages plus the source archive built and passed ZIP validation. No real-browser runtime certification is implied.
 - Real-browser validation remains pending for every target browser.
 
 ## 1.0.1 — Permission-driven activation and MV3 packaging compatibility
