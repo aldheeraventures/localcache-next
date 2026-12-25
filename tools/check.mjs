@@ -8,7 +8,6 @@ const manifestPath = path.join(root, 'manifest.json');
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 const requiredPaths = [
   manifest.background.service_worker,
-  ...(manifest.background.scripts ?? []),
   manifest.action.default_popup,
   manifest.options_ui.page,
   ...Object.values(manifest.icons),
@@ -35,11 +34,12 @@ if (manifest.permissions.includes('declarativeNetRequestWithHostAccess')) {
   throw new Error('Do not combine declarativeNetRequest and declarativeNetRequestWithHostAccess.');
 }
 if (Number(manifest.minimum_chrome_version) < 121) {
-  throw new Error('The dual background.scripts/service_worker manifest requires Chromium 121+. Selected-site scope is separately runtime-probed.');
+  throw new Error('The selected-site DNR capability baseline requires Chromium 121+.');
 }
-if (!manifest.background.scripts?.includes(manifest.background.service_worker) || manifest.background.type !== 'module') {
-  throw new Error('The cross-browser background must declare matching module scripts and service_worker entries.');
+if (!manifest.background.service_worker || 'scripts' in manifest.background || manifest.background.type !== 'module') {
+  throw new Error('The canonical Chromium MV3 manifest must declare a module service_worker only; background.scripts is invalid for Chromium MV3 packages.');
 }
+
 if (!manifest.optional_permissions?.includes('alarms')) {
   throw new Error('Scheduled filter updates require the optional alarms permission.');
 }
@@ -268,7 +268,7 @@ if (!downloadQueueUi.includes('showSaveFilePicker') || !downloadQueueUi.includes
   throw new Error('Verified save/read-back or explicit fresh-URL recovery UI is incomplete.');
 }
 
-console.log(`Checks passed: MV3 base manifest, dual background declaration, ${requiredPaths.length} manifest resources, ${jsFiles.length} JavaScript files.`);
+console.log(`Checks passed: MV3 Chromium service_worker manifest and browser-specific background declarations, ${requiredPaths.length} manifest resources, ${jsFiles.length} JavaScript files.`);
 
 const filterEngineParser = path.join(root, 'src/protection/filter-engine/parser.js');
 const filterEngineCompiler = path.join(root, 'src/protection/filter-engine/dnr-compiler.js');

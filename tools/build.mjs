@@ -4,6 +4,7 @@ import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { adaptDnrRuleForTarget } from '../src/platform/network-capabilities.js';
+import { makeBackgroundManifest } from '../src/platform/manifest-background.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
@@ -104,30 +105,22 @@ function makeManifest(target) {
   }
   if (target.family === 'chromium') {
     delete manifest.browser_specific_settings;
+    manifest.background = makeBackgroundManifest(target.family, baseManifest.background.service_worker);
     return manifest;
   }
   delete manifest.minimum_chrome_version;
   if (target.family === 'firefox') {
-    manifest.background = {
-      scripts: ['src/background/service-worker.js'],
-      service_worker: 'src/background/service-worker.js',
-      type: 'module'
-    };
+    manifest.background = makeBackgroundManifest(target.family, baseManifest.background.service_worker);
     manifest.browser_specific_settings = { gecko: { strict_min_version: '121.0' } };
     return manifest;
   }
   if (target.family === 'firefox-android') {
-    manifest.background = { scripts: ['src/background/service-worker.js'], type: 'module' };
+    manifest.background = makeBackgroundManifest(target.family, baseManifest.background.service_worker);
     // Android DNR/extension API floors are not asserted here; this remains an experimental candidate.
     return manifest;
   }
   if (target.family === 'safari') {
-    manifest.background = {
-      scripts: ['src/background/service-worker.js'],
-      service_worker: 'src/background/service-worker.js',
-      preferred_environment: ['service_worker'],
-      type: 'module'
-    };
+    manifest.background = makeBackgroundManifest(target.family, baseManifest.background.service_worker);
     return manifest;
   }
   throw new Error(`No MV3 manifest strategy for ${target.family}`);
@@ -173,11 +166,16 @@ function validateTargetPackage(packageDir, target) {
   if (target.family === 'safari' && (manifest.optional_permissions?.includes('downloads') || manifest.optional_permissions?.includes('webRequest'))) throw new Error('Safari packages must not request unverified Downloads or webRequest APIs.');
   if (target.family !== 'safari' && !manifest.optional_permissions?.includes('downloads')) throw new Error(`${target.id} must declare the optional Downloads API permission.`);
   if (target.family !== 'safari' && !manifest.optional_permissions?.includes('webRequest')) throw new Error(`${target.id} must declare optional webRequest for exact-click download correlation.`);
-  if (target.family === 'firefox' && (!manifest.background.scripts?.length || !manifest.background.service_worker)) {
-    throw new Error('Firefox Desktop requires the documented scripts/service_worker compatibility declaration.');
+  if (target.family === 'chromium' && (!manifest.background.service_worker || 'scripts' in manifest.background)) {
+    throw new Error(`${target.id} Chromium MV3 package must declare service_worker only; background.scripts is not a Chromium MV3 key.`);
   }
-  if (target.family === 'firefox-android' && (!manifest.background.scripts?.length || manifest.background.service_worker)) {
-    throw new Error('Firefox Android candidate must use the event-page background without a service-worker entry.');
+  if ((target.family === 'firefox' || target.family === 'firefox-android')
+    && (!manifest.background.scripts?.length || 'service_worker' in manifest.background)) {
+    throw new Error(`${target.id} Firefox MV3 package must use scripts only; Firefox does not implement background.service_worker.`);
+  }
+  if (target.family === 'safari' && (!manifest.background.scripts?.length || !manifest.background.service_worker
+    || manifest.background.preferred_environment?.[0] !== 'service_worker')) {
+    throw new Error('Safari MV3 package must include both supported background declarations and prefer service_worker.');
   }
   for (const resource of manifest.declarative_net_request.rule_resources) {
     const rules = JSON.parse(fs.readFileSync(path.join(packageDir, resource.path), 'utf8'));
@@ -234,7 +232,7 @@ function writeTargetPackage(target) {
         : target.family === 'firefox-android'
           ? '- Android candidate uses the Firefox event-page background script and DNR. Android Downloads API exposure and installation are feature-detected but unverified; do not infer desktop compatibility. Advanced download interception is experimental until the Android Downloads, webRequest and file-saving APIs are runtime-tested.'
           : target.family === 'firefox'
-            ? '- Firefox desktop uses MV3 background scripts/event-page semantics with a service-worker key retained for Chromium compatibility. DNR rules run in all-websites mode only; no Chrome topDomains condition is sent. Save-to-file may use a bounded Blob path if the File System Access API is not available.'
+            ? '- Firefox desktop uses the MV3 background.scripts event-page declaration without the unsupported service_worker key. DNR rules run in all-websites mode only; no Chrome topDomains condition is sent. Save-to-file may use a bounded Blob path if the File System Access API is not available.'
             : '- Download engine v0.18 adds a persistent encrypted LocalCache queue, optional exact-click correlation with redirects, URL refresh and guarded segmented range transfers. Every browser still requires individual live tests. Native browser download is the fallback.\n- LocalCache requests the optional permissions declared by the browser package together during first-run activation. Supported services reconcile automatically from the permissions granted; download interception does not have a separate enable switch.\n- Chromium-family package uses a runtime probe for both topDomains and excludedTopDomains. Selected-site network enforcement is enabled only if the target browser preserves both conditions in a dynamic rule read-back.'
     ].join('\n') + '\n');
   }

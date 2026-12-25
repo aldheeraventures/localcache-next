@@ -9,7 +9,8 @@
 - Automated verification with the custom CSS editor and regression tests: 405 passed, 0 failed, 0 skipped. Static checks passed (MV3, 9 manifest resources, 54 JavaScript files); all 10 browser-target packages plus the source archive built and passed ZIP validation. No real-browser runtime certification is implied.
 - Real-browser validation remains pending for every target browser.
 
-## 1.0.1 — Permission-driven activation
+## 1.0.1 — Permission-driven activation and MV3 packaging compatibility
+- Corrected browser-specific background declarations: Chromium uses `background.service_worker` only, Firefox uses `background.scripts` only, and Safari includes both supported declarations with service-worker preference. The build now rejects cross-family background-key leakage.
 - Replaced separate feature-enable prompts and switches with one combined first-run optional-permission request per browser package.
 - Implemented capabilities now activate automatically when their complete permission and API requirements are met; partial grants and permission revocation are reconciled independently.
 - Packaged ad/tracker and cryptominer protection categories default to active; legacy category-off values are normalized during migration.

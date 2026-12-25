@@ -12,13 +12,7 @@
     "declarativeNetRequest"
   ],
   "background": {
-    "scripts": [
-      "src/background/service-worker.js"
-    ],
     "service_worker": "src/background/service-worker.js",
-    "preferred_environment": [
-      "service_worker"
-    ],
     "type": "module"
   },
   "action": {

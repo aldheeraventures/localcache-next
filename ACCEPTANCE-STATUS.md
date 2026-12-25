@@ -12,9 +12,9 @@
 
 ## Latest local verification
 
-- `npm run check`: PASS — MV3 base manifest, dual background declaration, 9 manifest resources, 54 JavaScript files.
-- `npm test`: PASS — 405 passed, 0 failed, 0 skipped.
-- `npm run build`: PASS — 10 browser-target packages plus source archive generated; package ZIP integrity checks passed.
+- `npm run check`: PASS — Chromium MV3 service_worker-only base manifest, 8 manifest resources, 55 JavaScript files; browser-specific background declarations are build-validated.
+- `npm test`: PASS — 409 passed, 0 failed, 0 skipped, including per-browser background-manifest regression tests.
+- `npm run build`: PASS — 10 browser-target packages plus source archive generated; package ZIP integrity checks passed. Chromium packages contain no `background.scripts`; Firefox packages contain no `background.service_worker`; Safari retains its supported dual declaration.
 - Real-browser runtime acceptance: NOT COMPLETE. A local Chromium automation attempt could not attach to a disposable browser session. No browser is certified by this bundle.
 
 ## Privacy and behavior limits
