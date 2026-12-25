@@ -39,19 +39,16 @@ export function validateMessage(message) {
     case COMMANDS.LEARNING_CLEAR:
     case COMMANDS.DOWNLOAD_QUEUE_GET:
     case COMMANDS.DOWNLOAD_OBSERVER_STATUS:
+    case COMMANDS.SITE_INSIGHTS_GET:
+    case COMMANDS.SITE_INSIGHTS_CLEAR:
       return Object.keys(message).length === 1
         ? { ok: true }
         : { ok: false, error: 'This command does not accept additional fields.' };
 
-    case COMMANDS.ENABLE_RECOMMENDED_SETUP:
-      return Object.keys(message).length === 1
-        ? { ok: true }
-        : { ok: false, error: 'Recommended setup does not accept additional fields.' };
-
     case COMMANDS.SET_POPUP_MODE:
-      return ['off', 'observe', 'enforce'].includes(message.mode)
+      return ['off', 'enforce'].includes(message.mode)
         && Object.keys(message).every((key) => ['type', 'mode'].includes(key))
-        ? { ok: true } : { ok: false, error: 'Popup protection mode must be off, observe or enforce.' };
+        ? { ok: true } : { ok: false, error: 'Popup protection mode must be off or enforce.' };
 
     case COMMANDS.SET_POPUP_DOMAIN_RULE:
       return isHostname(message.hostname)
@@ -79,13 +76,6 @@ export function validateMessage(message) {
       return isHostname(message.hostname)
         && Object.keys(message).every((key) => ['type', 'hostname'].includes(key))
         ? { ok: true } : { ok: false, error: 'A valid protected website hostname is required.' };
-
-    case COMMANDS.SET_PROTECTION_CATEGORY:
-      return ['adsAndTrackers', 'cryptominers'].includes(message.category)
-        && typeof message.enabled === 'boolean'
-        && Object.keys(message).every((key) => ['type', 'category', 'enabled'].includes(key))
-        ? { ok: true }
-        : { ok: false, error: 'A supported protection category and boolean enabled value are required.' };
 
     case COMMANDS.SET_SITE_ENABLED:
       return isHostname(message.hostname)
@@ -138,16 +128,6 @@ export function validateMessage(message) {
         ? { ok: true } : { ok: false, error: 'A valid source tab ID is required for diagnostics.' };
 
 
-    case COMMANDS.LEARNING_SET_ENABLED:
-      return typeof message.enabled === 'boolean'
-        && Object.keys(message).every((key) => ['type', 'enabled'].includes(key))
-        ? { ok: true } : { ok: false, error: 'Learning enabled state must be a boolean.' };
-
-    case COMMANDS.LEARNING_SET_AUTO_ENROLL:
-      return typeof message.enabled === 'boolean'
-        && Object.keys(message).every((key) => ['type', 'enabled'].includes(key))
-        ? { ok: true } : { ok: false, error: 'Automatic website enrollment state must be a boolean.' };
-
     case COMMANDS.LEARNING_SET_SITE:
       return isHostname(message.hostname)
         && typeof message.enabled === 'boolean'
@@ -187,6 +167,42 @@ export function validateMessage(message) {
     }
 
 
+    case COMMANDS.SITE_CSS_GET:
+    case COMMANDS.SITE_CSS_CLEAR:
+      return Number.isSafeInteger(message.sourceTabId) && message.sourceTabId >= 0
+        && isHostname(message.hostname)
+        && Object.keys(message).every((key) => ['type', 'sourceTabId', 'hostname'].includes(key))
+        ? { ok: true } : { ok: false, error: 'A valid source website tab and hostname are required.' };
+
+    case COMMANDS.SITE_CSS_PREVIEW:
+    case COMMANDS.SITE_CSS_SAVE:
+      return Number.isSafeInteger(message.sourceTabId) && message.sourceTabId >= 0
+        && isHostname(message.hostname)
+        && typeof message.css === 'string' && message.css.length <= 12_000
+        && Object.keys(message).every((key) => ['type', 'sourceTabId', 'hostname', 'css'].includes(key))
+        ? { ok: true } : { ok: false, error: 'A valid source website, hostname and bounded CSS string are required.' };
+
+    case COMMANDS.SITE_INSIGHTS_RECORD: {
+      const metrics = message.snapshot?.metrics;
+      const counts = message.snapshot?.counts;
+      const technologies = message.snapshot?.technologies;
+      const metricLimits = { ttfbMs: 600_000, fcpMs: 600_000, lcpMs: 600_000, inpMs: 600_000, cls: 10, domContentLoadedMs: 600_000, loadMs: 600_000 };
+      const countLimits = { resources: 10_000, scriptResources: 10_000, stylesheetResources: 10_000, imageResources: 10_000, fontResources: 10_000, fetchResources: 10_000, otherResources: 10_000, transferBytes: 500_000_000, failedResources: 10_000, scriptErrors: 10_000, unhandledRejections: 10_000, longTasks: 10_000, longTaskDurationMs: 600_000 };
+      const knownTechnologies = new Set(['react', 'vue', 'angular', 'nextjs', 'nuxt', 'svelte', 'gatsby', 'astro', 'wordpress', 'shopify', 'drupal', 'magento', 'webflow', 'wix', 'squarespace', 'laravel', 'django', 'rails', 'aspnet', 'jquery', 'bootstrap']);
+      const validMetrics = metrics && Object.keys(metrics).length === Object.keys(metricLimits).length
+        && Object.entries(metricLimits).every(([key, max]) => Object.hasOwn(metrics, key)
+          && (metrics[key] === null || (typeof metrics[key] === 'number' && Number.isFinite(metrics[key]) && metrics[key] >= 0 && metrics[key] <= max)));
+      const validCounts = counts && Object.keys(counts).length === Object.keys(countLimits).length
+        && Object.entries(countLimits).every(([key, max]) => Object.hasOwn(counts, key)
+          && Number.isSafeInteger(counts[key]) && counts[key] >= 0 && counts[key] <= max);
+      const validTechnologies = Array.isArray(technologies) && technologies.length <= 12
+        && technologies.every((item, index) => typeof item === 'string' && knownTechnologies.has(item) && technologies.indexOf(item) === index);
+      return validMetrics && validCounts && validTechnologies
+        && Object.keys(message).every((key) => ['type', 'snapshot'].includes(key))
+        && Object.keys(message.snapshot).every((key) => ['metrics', 'counts', 'technologies'].includes(key))
+        ? { ok: true } : { ok: false, error: 'The local website-insights snapshot is invalid.' };
+    }
+
     case COMMANDS.DOWNLOAD_QUEUE_ADD:
       return typeof message.url === 'string' && message.url.length > 0 && message.url.length <= 8_192
         && (message.allowDuplicate === undefined || typeof message.allowDuplicate === 'boolean')
@@ -213,11 +229,6 @@ export function validateMessage(message) {
         && typeof message.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(message.sha256)
         && Object.keys(message).every((key) => ['type', 'id', 'sha256'].includes(key))
         ? { ok: true } : { ok: false, error: 'A valid job ID and verified SHA-256 value are required.' };
-
-    case COMMANDS.DOWNLOAD_INTERCEPTION_SET:
-      return typeof message.enabled === 'boolean'
-        && Object.keys(message).every((key) => ['type', 'enabled'].includes(key))
-        ? { ok: true } : { ok: false, error: 'The download interception state must be boolean.' };
 
     case COMMANDS.DOWNLOAD_RECORD_CLICK:
       return typeof message.url === 'string' && message.url.length > 0 && message.url.length <= 8_192

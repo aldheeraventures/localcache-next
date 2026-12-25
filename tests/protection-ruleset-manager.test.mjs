@@ -70,11 +70,11 @@ function configuredState({ scope = 'selected-sites', sites = [], ads = true, min
   return state;
 }
 
-test('all protection categories are disabled by default and scope defaults to selected sites', () => {
+test('packaged categories and all-sites scope are active by default', () => {
   const state = createDefaultState();
-  assert.deepEqual(getDesiredRulesetIds(state), []);
+  assert.deepEqual(getDesiredRulesetIds(state), [PROTECTION_RULESETS.adsAndTrackers.id, PROTECTION_RULESETS.cryptominers.id]);
   assert.deepEqual(buildSiteBypassRules(state), []);
-  assert.equal(state.preferences.protectionScope, 'selected-sites');
+  assert.equal(state.preferences.protectionScope, 'all-sites');
   assert.deepEqual(state.protectedSites, []);
 });
 

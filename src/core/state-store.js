@@ -52,16 +52,16 @@ export function sanitizeStoredState(stored) {
     return unique.sort((a, b) => a.localeCompare(b));
   };
   const preferences = {
-    popupProtectionMode: ['off', 'observe', 'enforce'].includes(savedPreferences.popupProtectionMode)
+    popupProtectionMode: ['off', 'enforce'].includes(savedPreferences.popupProtectionMode)
       ? savedPreferences.popupProtectionMode : defaults.preferences.popupProtectionMode,
     popupBlockedDomains: sanitizePopupDomains(savedPreferences.popupBlockedDomains),
     popupAllowedDomains: sanitizePopupDomains(savedPreferences.popupAllowedDomains),
     protectionScope: ['selected-sites', 'all-sites'].includes(savedPreferences.protectionScope)
       ? savedPreferences.protectionScope : defaults.preferences.protectionScope,
-    adAndTrackerProtection: typeof savedPreferences.adAndTrackerProtection === 'boolean'
-      ? savedPreferences.adAndTrackerProtection : defaults.preferences.adAndTrackerProtection,
-    cryptominerProtection: typeof savedPreferences.cryptominerProtection === 'boolean'
-      ? savedPreferences.cryptominerProtection : defaults.preferences.cryptominerProtection,
+    // Packaged protection categories are active by default. Older per-category OFF
+    // values are normalized so an upgrade does not silently leave an engine dormant.
+    adAndTrackerProtection: true,
+    cryptominerProtection: true,
     smartCache: typeof savedPreferences.smartCache === 'boolean'
       ? savedPreferences.smartCache : defaults.preferences.smartCache,
     optimizationMode: ['automatic', 'balanced', 'force', 'compatibility'].includes(savedPreferences.optimizationMode)
@@ -93,17 +93,19 @@ export function sanitizeStoredState(stored) {
 
 function migrateLegacyState(stored) {
   const savedPreferences = isRecord(stored?.preferences) ? stored.preferences : {};
-  // v0.4 and earlier required broad website access. Preserve an already-enabled
-  // user's effective all-site choice; fresh installs start with selected-sites.
-  const protectionWasConfigured = savedPreferences.adAndTrackerProtection === true
-    || savedPreferences.cryptominerProtection === true;
+  // Legacy versions shipped broad permission-driven protection. Preserve an
+  // explicit scope when present; otherwise use the all-sites default.
   return {
     ...stored,
     schemaVersion: STATE_SCHEMA_VERSION,
     protectedSites: [],
     preferences: {
       ...savedPreferences,
-      protectionScope: protectionWasConfigured ? 'all-sites' : 'selected-sites'
+      protectionScope: ['selected-sites', 'all-sites'].includes(savedPreferences.protectionScope)
+        ? savedPreferences.protectionScope : 'all-sites',
+      adAndTrackerProtection: true,
+      cryptominerProtection: true,
+      popupProtectionMode: savedPreferences.popupProtectionMode === 'off' ? 'off' : 'enforce'
     }
   };
 }

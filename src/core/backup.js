@@ -108,13 +108,11 @@ export function validateBackupEnvelope(input) {
     ? createDefaultLearningState() : sanitizeLearningState(input.data.learning);
   const comparableLearning = learningIsLegacyV1
     ? sanitizeLegacyLearningStateV1(input.data.learning) : normalizedLearning;
-  // v0.10 and earlier v2 learning payloads predate the optional autoEnroll
-  // preference. Treat the absent field as its safe default (false) so old
-  // encrypted backups remain importable without weakening other validation.
-  const learningForComparison = isRecord(input.data.learning)
-    && input.data.learning.schemaVersion === 2
-    && !Object.hasOwn(input.data.learning, 'autoEnroll')
-    ? { ...input.data.learning, autoEnroll: false }
+  // Earlier v2 learning payloads predate the permission-derived global flags.
+  // Normalize legacy false/missing values to the new default while continuing
+  // to validate all site records and behavior evidence strictly.
+  const learningForComparison = isRecord(input.data.learning) && input.data.learning.schemaVersion === 2
+    ? { ...input.data.learning, enabled: true, autoEnroll: true }
     : input.data.learning;
   if (!deepEqual(normalizedState, stateForComparison)) {
     throw new Error('The backup contains invalid or unsupported settings. No data was imported.');
