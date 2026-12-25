@@ -33,10 +33,9 @@ function makeStore(storage = mockStorage(), code = generateInstallCode(cryptoPro
 test('learning data is encrypted at rest and cannot be read without the matching Install Code', async () => {
   const { storage, code, store } = makeStore();
   const initial = await store.read();
-  assert.equal(initial.enabled, false);
-  assert.equal(initial.autoEnroll, false);
+  assert.equal(initial.enabled, true);
+  assert.equal(initial.autoEnroll, true);
   const state = await store.setSiteEnabled('example.com', true);
-  await store.setEnabled(true);
   await store.recordNavigation({ hostname: 'example.com', day: '2026-12-23' });
 
   const persisted = JSON.stringify(storage.data[LEARNING_KEY]);
@@ -55,17 +54,15 @@ test('learning data is encrypted at rest and cannot be read without the matching
 });
 
 
-test('automatic enrollment preference is opt-in and remains inside the encrypted learning vault', async () => {
+test('learning and eligible-site auto-enrollment are active by default in the encrypted profile', async () => {
   const { storage, store } = makeStore();
   const initial = await store.read();
-  assert.equal(initial.autoEnroll, false);
-  const enabled = await store.setAutoEnroll(true);
-  assert.equal(enabled.autoEnroll, true);
-  assert.equal(JSON.stringify(storage.data[LEARNING_KEY]).includes('autoEnroll'), false);
+  assert.equal(initial.enabled, true);
+  assert.equal(initial.autoEnroll, true);
+  assert.equal(JSON.stringify(storage.data[LEARNING_KEY]).includes('autoEnroll'), false, 'learning profile remains encrypted at rest');
   assert.equal((await store.read()).autoEnroll, true);
-  const disabled = await store.setAutoEnroll(false);
-  assert.equal(disabled.autoEnroll, false);
-  await assert.rejects(() => store.setAutoEnroll('yes'), /must be a boolean/i);
+  assert.equal(typeof store.setAutoEnroll, 'undefined', 'there is no global auto-enroll opt-in API');
+  assert.equal(typeof store.setEnabled, 'undefined', 'there is no global learning enable API');
 });
 
 test('learning vault can be re-sealed under an imported Install Code', async () => {
@@ -93,21 +90,18 @@ test('learning vault authenticates its header and ciphertext', async () => {
   await assert.rejects(() => writer.read(), /could not unlock/i);
 });
 
-test('learning is off by default and requires explicit global and per-site opt-in', async () => {
+test('learning is on by default but records only after the exact website is enrolled', async () => {
   const { store } = makeStore();
   const initial = await store.read();
   assert.deepEqual(initial, { ...createDefaultLearningState(), updatedAt: initial.updatedAt });
   assert.equal(await store.recordNavigation({ hostname: 'example.com', day: '2026-12-23' }), false);
   await store.setSiteEnabled('example.com', true);
-  assert.equal(await store.recordNavigation({ hostname: 'example.com', day: '2026-12-23' }), false);
-  await store.setEnabled(true);
   assert.equal(await store.recordNavigation({ hostname: 'example.com', day: '2026-12-23' }), true);
   assert.equal((await store.read()).sites[0].dailyVisits[0].count, 1);
 });
 
 test('only enrolled exact hostnames are recorded; sibling subdomains are not inherited', async () => {
   const { store } = makeStore();
-  await store.setEnabled(true);
   await store.setSiteEnabled('example.com', true);
   assert.equal(await store.recordNavigation({ hostname: 'shop.example.com', day: '2026-12-23' }), false);
   assert.equal(await store.recordNavigation({ hostname: 'example.com', day: '2026-12-23' }), true);
@@ -127,7 +121,6 @@ test('sensitive-looking hostnames and sensitive URL paths are excluded', async (
 
 test('navigation count is capped and invalid day buckets are rejected', async () => {
   const { store } = makeStore();
-  await store.setEnabled(true);
   await store.setSiteEnabled('example.com', true);
   await store.write({ schemaVersion: 1, enabled: true, sites: [{ hostname: 'example.com', enabled: true, dailyVisits: [{ day: '2026-12-23', count: MAX_DAILY_NAVIGATIONS }] }] });
   assert.equal(await store.recordNavigation({ hostname: 'example.com', day: '2026-12-23' }), false);
@@ -152,24 +145,21 @@ test('daily maintenance is idempotent and removes observations outside retention
 
 test('site pause, remove and clear controls retain no removed observations', async () => {
   const { store } = makeStore();
-  await store.setEnabled(true);
   await store.setSiteEnabled('example.com', true);
   await store.recordNavigation({ hostname: 'example.com', day: '2026-12-23' });
   await store.setSiteEnabled('example.com', false);
   assert.equal(await store.recordNavigation({ hostname: 'example.com', day: '2026-12-23' }), false);
   await store.removeSite('example.com');
   assert.equal((await store.read()).sites.length, 0);
-  await store.setEnabled(true);
   await store.clear();
   const cleared = await store.read();
-  assert.equal(cleared.enabled, false);
+  assert.equal(cleared.enabled, true);
   assert.deepEqual(cleared.sites, []);
 });
 
 
 test('ad-pattern hints are bounded, encrypted, site-scoped and require explicit feedback', async () => {
   const { storage, store } = makeStore();
-  await store.setEnabled(true);
   await store.setSiteEnabled('example.com', true);
   assert.equal(await store.recordAdHint({ hostname: 'shop.example.com', kind: 'ad-marked-frame', day: '2026-12-23' }), false);
   assert.equal(await store.recordAdHint({ hostname: 'example.com', kind: 'ad-marked-frame', day: '2026-12-23' }), true);
@@ -187,7 +177,6 @@ test('ad-pattern hints are bounded, encrypted, site-scoped and require explicit 
 
 test('user-reported stubborn ads are represented separately from automatic DOM hints', async () => {
   const { store } = makeStore();
-  await store.setEnabled(true);
   await store.setSiteEnabled('example.com', true);
   assert.equal(await store.recordAdHint({ hostname: 'example.com', kind: 'user-reported-ad', day: '2026-12-23' }), true);
   const signal = (await store.read()).sites[0].adSignals[0];
@@ -197,7 +186,6 @@ test('user-reported stubborn ads are represented separately from automatic DOM h
 
 test('multi-target click observations require two exact-correlated targets and preserve user feedback', async () => {
   const { store } = makeStore();
-  await store.setEnabled(true);
   await store.setSiteEnabled('example.com', true);
   assert.equal(await store.recordWindowObservation({ hostname: 'example.com', targetCount: 1, day: '2026-12-23' }), false);
   assert.equal(await store.recordWindowObservation({ hostname: 'shop.example.com', targetCount: 2, day: '2026-12-23' }), false);

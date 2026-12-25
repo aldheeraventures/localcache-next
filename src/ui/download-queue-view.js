@@ -20,13 +20,6 @@ function formatBytes(value) {
   return `${amount.toFixed(amount >= 100 ? 0 : 1)} ${units[index]}`;
 }
 
-function safeOriginPattern(rawUrl) {
-  try {
-    const url = new URL(rawUrl);
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
-    return `${url.protocol}//${url.hostname}/*`;
-  } catch { return null; }
-}
 
 function stateText(state) {
   return String(state || 'unknown').replaceAll('-', ' ').replaceAll('_', ' ').toUpperCase();
@@ -39,11 +32,11 @@ export function initializeDownloadQueueView(root, api) {
   container.className = 'managed-download-queue';
   container.innerHTML = `
     <div class="downloads-toolbar">
-      <div><span class="eyebrow">LOCALCACHE DOWNLOAD ENGINE</span><h3>Download queue</h3><p class="muted">Manual queue by default. URL capture is opt-in and tied to one exact top-frame click.</p></div>
+      <div><span class="eyebrow">LOCALCACHE DOWNLOAD ENGINE</span><h3>Download queue</h3><p class="muted">Manual queue and exact-click capture use the browser capabilities granted during setup. Exact-click capture never cancels a browser click.</p></div>
       <div class="downloads-toolbar-actions"><button class="button button-secondary" type="button" data-queue-action="refresh">Refresh queue</button></div>
     </div>
     <div class="notice-panel" data-queue-role="permissions">
-      <div class="notice-icon">i</div><div><strong>Enable the native download bridge</strong><p class="muted">LocalCache needs the optional browser Downloads API to create a safe native fallback. This feature does not request broad website access for manual queue items.</p></div>
+      <div class="notice-icon">i</div><div><strong>Download permissions are incomplete</strong><p class="muted">Queue fallback and exact-click capture activate automatically when their declared permissions and browser APIs are available. Open Settings & privacy to review the consolidated request.</p><button class="button button-secondary" type="button" data-queue-action="permissions">Review supported permissions</button></div>
     </div>
     <div class="downloads-url-row">
       <label for="localcache-queue-url"><strong>Add a download to LocalCache</strong><small>HTTP/HTTPS GET only. URL query tokens are preserved but encrypted in LocalCache storage.</small></label>
@@ -51,8 +44,7 @@ export function initializeDownloadQueueView(root, api) {
       <label class="queue-checkbox"><input type="checkbox" data-queue-role="allow-duplicate"> Allow a separate job for this exact URL even when one already exists</label>
     </div>
     <div class="queue-interception-panel">
-      <div><strong>Optional exact-click interception</strong><p class="muted">When enabled, LocalCache observes eligible download links. It never prevents the browser click. It adopts a transfer only after exact click, request and redirect correlation, and a confirmed native pause. Private/incognito, embedded frames and sensitive workflows are excluded.</p></div>
-      <button class="button button-secondary" type="button" data-queue-action="toggle-interception">Enable interception</button>
+      <div><strong>Exact-click capture</strong><p class="muted">When the browser grants Downloads, alarms, webRequest and HTTP/HTTPS website access, LocalCache automatically observes eligible download links. It never prevents the browser click. It adopts a transfer only after exact click, request and redirect correlation, and a confirmed native pause. Private/incognito, embedded frames and sensitive workflows are excluded.</p><p class="muted small" data-queue-role="interception-status">Checking permission-derived capture status…</p></div>
     </div>
     <p class="downloads-feedback muted small" data-queue-role="feedback" role="status" aria-live="polite">Loading encrypted LocalCache queue…</p>
     <div class="downloads-list" data-queue-role="list"><div class="empty-state compact"><span>↓</span><h3>Loading queue</h3><p>Restoring LocalCache jobs.</p></div></div>
@@ -117,11 +109,12 @@ export function initializeDownloadQueueView(root, api) {
   function render() {
     const list = role('list');
     list.replaceChildren();
-    role('permissions').hidden = state.permissions.downloads === true;
-    const intercept = button('toggle-interception');
-    intercept.disabled = !state.interceptionAvailable;
-    intercept.textContent = state.interceptionEnabled ? 'Turn off interception' : 'Enable interception';
-    intercept.setAttribute('aria-pressed', String(state.interceptionEnabled));
+    role('permissions').hidden = state.permissions.downloads === true && state.permissions.alarms === true && state.permissions.webRequest === true && state.permissions.allSiteAccess === true;
+    role('interception-status').textContent = state.interceptionEnabled
+      ? 'Active automatically. Exact clicks are observed only in eligible top-frame, non-private contexts.'
+      : state.interceptionAvailable
+        ? 'Inactive because one or more required optional permissions have not been granted.'
+        : 'This browser does not expose the complete safe handoff API set; native downloads remain unchanged.';
     if (!state.interceptionAvailable) {
       role('feedback').textContent = storeError || 'This browser does not expose the complete observer and native-pause API required for safe exact-click interception. Manual queue and native fallback remain available where its Downloads API is supported.';
     }
@@ -135,7 +128,7 @@ export function initializeDownloadQueueView(root, api) {
       empty.className = 'empty-state compact';
       const icon = document.createElement('span'); icon.textContent = '↓';
       const heading = document.createElement('h3'); heading.textContent = 'Your LocalCache queue is empty';
-      const paragraph = document.createElement('p'); paragraph.textContent = 'Add a URL above, or enable exact-click interception to adopt eligible link downloads.';
+      const paragraph = document.createElement('p'); paragraph.textContent = 'Add a URL above, or use an eligible browser download link when permission-derived exact-click capture is active.';
       empty.append(icon, heading, paragraph); list.append(empty); return;
     }
 
@@ -171,9 +164,6 @@ export function initializeDownloadQueueView(root, api) {
     }
   }
 
-  async function requestPermissions(request) {
-    return callWebExtensionMethod(api.permissions, 'request', [request], api.runtime);
-  }
 
   async function addManual() {
     if (storeError) throw new Error(storeError);
@@ -183,9 +173,11 @@ export function initializeDownloadQueueView(root, api) {
     const input = container.querySelector('#localcache-queue-url');
     const url = validateDownloadUrl(input.value);
     if (!url) { input.focus(); throw new Error('Enter a valid HTTP or HTTPS GET URL without embedded credentials.'); }
-    const origin = safeOriginPattern(url);
-    const granted = await requestPermissions({ permissions: ['downloads', 'alarms'], origins: origin ? [origin] : [] });
-    if (granted !== true) throw new Error('Grant the optional Downloads permission to add managed queue jobs.');
+    const [hasDownloads, hasOrigin] = await Promise.all([
+      callWebExtensionMethod(api.permissions, 'contains', [{ permissions: ['downloads'] }], api.runtime),
+      callWebExtensionMethod(api.permissions, 'contains', [{ origins: ['http://*/*', 'https://*/*'] }], api.runtime)
+    ]);
+    if (!hasDownloads || !hasOrigin) throw new Error('Grant the supported Downloads and website permissions through the consolidated setup in Settings & privacy before adding managed queue jobs.');
     const allowDuplicate = role('allow-duplicate').checked;
     const response = await send({ type: COMMANDS.DOWNLOAD_QUEUE_ADD, url, allowDuplicate });
     input.value = '';
@@ -194,21 +186,6 @@ export function initializeDownloadQueueView(root, api) {
     await refresh({ quiet: true });
   }
 
-  async function toggleInterception() {
-    const enabled = !state.interceptionEnabled;
-    if (enabled) {
-      const granted = await requestPermissions({
-        permissions: ['downloads', 'alarms', 'webRequest'],
-        origins: ['http://*/*', 'https://*/*']
-      });
-      if (granted !== true) throw new Error('The requested Downloads, alarms, webRequest and HTTP/HTTPS website permissions were not granted. Interception remains off.');
-    }
-    await send({ type: COMMANDS.DOWNLOAD_INTERCEPTION_SET, enabled });
-    await refresh({ quiet: true });
-    feedback(enabled
-      ? 'Exact-click observation enabled. LocalCache still leaves the browser click untouched and adopts only unambiguous, confirmed-paused downloads.'
-      : 'Exact-click observation is off. New downloads use the browser-native path unless added manually to the queue.');
-  }
 
   async function saveJob(job) {
     // Start the picker synchronously from the user's click before any await.
@@ -325,8 +302,8 @@ export function initializeDownloadQueueView(root, api) {
     const target = event.target.closest('[data-queue-action]');
     if (!target || !container.contains(target)) return;
     const action = target.dataset.queueAction;
-    if (action === 'add') void addManual().catch((error) => feedback(error.message));
-    else if (action === 'toggle-interception') void toggleInterception().catch((error) => feedback(error.message));
+    if (action === 'permissions') container.dispatchEvent(new CustomEvent('localcache-open-settings', { bubbles: true }));
+    else if (action === 'add') void addManual().catch((error) => feedback(error.message));
     else if (action === 'refresh') void refresh().catch((error) => feedback(error.message));
     else void runJobAction(target);
   });

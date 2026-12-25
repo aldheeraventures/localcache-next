@@ -5,9 +5,9 @@ import fs from 'node:fs';
 const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
 const packageJson = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
-test('manifest uses MV3 with least-privilege required permissions and dual browser background declaration', () => {
+test('canonical Chromium manifest uses MV3 service_worker only with least-privilege permissions', () => {
   assert.equal(manifest.manifest_version, 3);
-  assert.deepEqual(manifest.background.scripts, [manifest.background.service_worker]);
+  assert.equal(manifest.background.scripts, undefined);
   assert.equal(manifest.background.type, 'module');
   assert.deepEqual(manifest.permissions, ['storage', 'activeTab', 'scripting', 'declarativeNetRequest']);
   assert.equal(manifest.permissions.includes('tabs'), false, 'broad tabs metadata access must not be requested at install time');
@@ -35,7 +35,6 @@ test('manifest points only to resources that exist', () => {
   const root = new URL('../', import.meta.url);
   const resources = [
     manifest.background.service_worker,
-    ...manifest.background.scripts,
     manifest.action.default_popup,
     manifest.options_ui.page,
     ...Object.values(manifest.icons),

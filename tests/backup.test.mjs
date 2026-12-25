@@ -27,11 +27,11 @@ test('exports and validates a LocalCache profile backup', () => {
 });
 
 
-test('v0.10 learning backups without auto-enroll preference remain compatible and default it off', () => {
+test('v0.10 learning backups without auto-enroll preference migrate to permission-derived enrollment', () => {
   const backup = validBackup();
   delete backup.data.learning.autoEnroll;
   const restored = validateBackupEnvelope(backup);
-  assert.equal(restored.learning.autoEnroll, false);
+  assert.equal(restored.learning.autoEnroll, true);
 });
 
 test('new backups preserve the explicit auto-enroll preference', () => {
@@ -143,23 +143,22 @@ test('exports and validates bounded learning summaries inside the encrypted prof
 
 test('v0.8 backups preserve encrypted-profile ad and window evidence after validation', () => {
   const learning = {
-    schemaVersion: 2, enabled: true, lastMaintenanceDay: '2026-12-23', updatedAt: '2026-12-23T00:00:00.000Z',
+    schemaVersion: 2, enabled: true, autoEnroll: true, lastMaintenanceDay: '2026-12-23', updatedAt: '2026-12-23T00:00:00.000Z',
     sites: [{ hostname: 'example.com', enabled: true, dailyVisits: [],
       adSignals: [{ kind: 'ad-marked-frame', dailyObservations: [{ day: '2026-12-23', count: 3 }], feedback: 'confirmed-ad' }],
       windowSignals: [{ kind: 'multiple-targets-one-click', dailyObservations: [{ day: '2026-12-23', count: 2 }], maxTargets: 3, feedback: 'unwanted' }] }]
   };
   const backup = createBackupEnvelope({ state: createDefaultState(), filterSources: { schemaVersion: FILTER_SOURCE_SCHEMA_VERSION, sources: [] }, learning });
   const restored = validateBackupEnvelope(backup);
-  assert.equal(restored.learning.autoEnroll, false, 'older backups must keep auto-enrollment off by default');
-  const { autoEnroll, ...restoredLegacyLearning } = restored.learning;
-  assert.deepEqual(restoredLegacyLearning, learning);
+  assert.equal(restored.learning.autoEnroll, true, 'older backups use permission-derived auto-enrollment defaults');
+  assert.deepEqual(restored.learning, learning);
 });
 
-test('v0.6 and v0.5.1 backups without learning data migrate to an empty disabled learning profile', () => {
+test('v0.6 and v0.5.1 backups without learning data migrate to an empty active permission-derived learning profile', () => {
   const backup = validBackup();
   delete backup.data.learning;
   const restored = validateBackupEnvelope(backup);
-  assert.equal(restored.learning.enabled, false);
+  assert.equal(restored.learning.enabled, true);
   assert.deepEqual(restored.learning.sites, []);
 });
 

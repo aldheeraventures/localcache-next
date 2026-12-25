@@ -8,7 +8,7 @@ import { fetchAndPrepareFilterSource, getFilterSourcePermissionPattern, getMatch
 import { COMMANDS, APP_NAME, DUPLICATE_POPUP_REVIEW_DELAY_MS, FILTER_UPDATE_INTERVAL_DAYS, FILTER_UPDATE_ALARM_NAME, MAX_POPUP_DOMAIN_RULES, MAX_PROTECTED_SITES } from '../shared/constants.js';
 import { calculateFailureRetryAt, calculateNextUpdateAt, getNextFilterUpdateTime, getScheduledDueSources, isEligibleForAutomaticUpdate, normalizeUpdateIntervalDays } from '../protection/filter-update-scheduler.js';
 import { validateMessage } from '../shared/message-schema.js';
-import { SITE_HOST_PATTERNS, syncClickObserverRegistration, syncDownloadClickObserverRegistration } from '../platform/content-script-lifecycle.js';
+import { SITE_HOST_PATTERNS, syncClickObserverRegistration, syncDownloadClickObserverRegistration, syncSiteInsightsObserverRegistration } from '../platform/content-script-lifecycle.js';
 import { isExtensionUiSender } from '../platform/sender-policy.js';
 import { createDashboardLaunchOptions } from '../platform/dashboard-launch.js';
 import { decidePopupAction } from '../protection/popup-policy.js';
@@ -16,26 +16,31 @@ import { PopupTargetRegistry } from '../protection/popup-targets.js';
 import { attachNavigationEventListeners, detachNavigationEventListeners } from '../platform/navigation-events.js';
 import { createBackupEnvelope, prepareFilterSourcesForRestore, validateBackupEnvelope } from '../core/backup.js';
 import { InstallIdentityStore } from '../core/install-identity.js';
+import { SiteInsightsStore, summarizeSiteInsights, isEligibleSiteInsightsHostname } from '../core/site-insights-store.js';
+import { SiteCustomCssStore, validateSiteCustomCss } from '../core/site-custom-css-store.js';
 import { DownloadCoordinator } from './download-coordinator.js';
 import { LearningStore, LEARNING_KEY, createDefaultLearningState, localDayKey, shouldExcludeLearningUrl, isSensitiveLearningHostname } from '../core/learning-store.js';
 import { getAutoEnrollmentHostname } from '../core/learning-auto-enrollment.js';
-import { applyRecommendedLearning, applyRecommendedPreferences } from '../core/recommended-setup.js';
 import { createEncryptedBackupEnvelope, decryptEncryptedBackupEnvelope, ENCRYPTED_BACKUP_FORMAT } from '../core/install-code.js';
+import { createStartupReconciler } from '../core/startup-reconciler.js';
 
 const store = new StateStore(browserApi.storage.local);
 const filterSourceStore = new FilterSourceStore(browserApi.storage.local);
 const installIdentity = new InstallIdentityStore({ storageArea: browserApi.storage.local });
 const downloadCoordinator = new DownloadCoordinator({ api: browserApi, installIdentity });
 const learningStore = new LearningStore(browserApi.storage.local, { getInstallCode: () => installIdentity.getOrCreate() });
+const siteInsightsStore = new SiteInsightsStore(browserApi.storage.local);
+const siteCustomCssStore = new SiteCustomCssStore(browserApi.storage.local);
 const learningNavigationDedup = new Map();
 const learningAdHintDedup = new Map();
 const clickIntents = new ClickIntentRegistry();
 const popupTargets = new PopupTargetRegistry();
 const CONTENT_SCRIPT_COMMANDS = new Set([
   COMMANDS.RECORD_CLICK_INTENT, COMMANDS.LEARNING_OBSERVER_STATUS, COMMANDS.LEARNING_RECORD_AD_HINT,
-  COMMANDS.DOWNLOAD_RECORD_CLICK, COMMANDS.DOWNLOAD_OBSERVER_STATUS
+  COMMANDS.DOWNLOAD_RECORD_CLICK, COMMANDS.DOWNLOAD_OBSERVER_STATUS, COMMANDS.SITE_INSIGHTS_RECORD
 ]);
 let siteObservationEnabled = false;
+let siteInsightsObserverEnabled = false;
 const networkMutationQueue = new SerialTaskQueue();
 let builtInRuleCatalogPromise = null;
 let duplicatePopupReviewTimer = null;
@@ -51,6 +56,15 @@ async function getStateForTab(tab) {
   const siteEnabled = hostname ? state.siteOverrides[hostname] !== false : true;
   const hasHostAccess = await browserApi.permissions.contains({ origins: [...SITE_HOST_PATTERNS] });
   const hasNavigationAccess = await browserApi.permissions.contains({ permissions: ['webNavigation'] });
+  const manifest = browserApi.runtime.getManifest();
+  const optionalPermissions = (manifest.optional_permissions ?? []).filter((permission) => !/^(https?|file):\/\//i.test(permission));
+  const permissionValues = await Promise.all(optionalPermissions.map(async (permission) => [
+    permission, await browserApi.permissions.contains({ permissions: [permission] })
+  ]));
+  const permissions = Object.fromEntries(permissionValues);
+  if ((manifest.optional_host_permissions ?? []).length) {
+    permissions.websiteAccess = await browserApi.permissions.contains({ origins: manifest.optional_host_permissions });
+  }
   const registeredScripts = typeof browserApi.scripting?.getRegisteredContentScripts === 'function'
     ? await browserApi.scripting.getRegisteredContentScripts({ ids: ['localcache-next-click-observer'] }) : [];
   const observerRegistered = registeredScripts.some((script) => script.id === 'localcache-next-click-observer');
@@ -58,7 +72,9 @@ async function getStateForTab(tab) {
     ...state,
     hasHostAccess,
     hasNavigationAccess,
+    permissions,
     clickObservationEnabled: hasHostAccess && hasNavigationAccess && observerRegistered,
+    siteInsightsEnabled: siteInsightsObserverEnabled,
     currentSite: hostname,
     currentSiteProtected: hostname ? getProtectedSiteDomains(state).some((domain) => hostname === domain || hostname.endsWith(`.${domain}`)) : false,
     currentSiteEnabled: state.globalEnabled && siteEnabled,
@@ -77,7 +93,7 @@ async function getStateForTab(tab) {
       duplicateProtectionReady: hasHostAccess && hasNavigationAccess && observerRegistered,
       session: { ...popupSessionStats }
     },
-    developmentNotice: 'Network filtering and popup protection are independent opt-in engines. Popup enforcement only closes explicit blocklist destinations or confirmed exact same-click duplicate targets.'
+    developmentNotice: 'Packaged protection categories are active by default. Popup enforcement closes only explicit blocklist destinations or confirmed exact same-click duplicate targets.'
   };
 }
 
@@ -90,65 +106,37 @@ function safeHostname(rawUrl) {
   }
 }
 
-async function applyRecommendedSetup() {
-  const [hasHostAccess, hasNavigationAccess, hasAlarmAccess] = await Promise.all([
-    browserApi.permissions.contains({ origins: [...SITE_HOST_PATTERNS] }),
-    browserApi.permissions.contains({ permissions: ['webNavigation'] }),
-    browserApi.permissions.contains({ permissions: ['alarms'] })
-  ]);
-  if (!hasHostAccess || !hasNavigationAccess || !hasAlarmAccess) {
-    return {
-      ok: false,
-      permissionRequired: true,
-      error: 'Recommended setup needs HTTP/HTTPS website access plus webNavigation and alarms permissions. No LocalCache settings were changed.'
-    };
+async function getSiteCustomCssTarget(message, sender) {
+  if (!Number.isInteger(sender?.tab?.id) || sender.tab.openerTabId !== message.sourceTabId) {
+    throw new Error('Open Website Health from the LocalCache toolbar on the website you want to style.');
   }
-
-  const observer = await synchronizeSiteAccess();
-  if (!observer.enabled || !observer.registered) {
-    return { ok: false, error: 'Permissions were granted, but click intelligence could not be registered. No service settings were changed.' };
+  const tab = await browserApi.tabs.get(message.sourceTabId);
+  const hostname = safeHostname(tab?.url);
+  if (!isWebTab(tab) || tab.incognito !== false || !hostname || hostname !== message.hostname
+    || !isEligibleSiteInsightsHostname(hostname) || shouldExcludeLearningUrl(tab.url)) {
+    throw new Error('Custom CSS is available only for the current eligible public website. Refresh the dashboard if the website changed.');
   }
-
-  return networkMutationQueue.run(async () => {
-    const previousState = await store.read();
-    const previousLearning = await learningStore.read();
-    let learningWriteAttempted = false;
-    try {
-      const nextState = await store.update(() => applyRecommendedPreferences(previousState));
-      await synchronizeAllNetworkRules(nextState);
-
-      learningWriteAttempted = true;
-      const learning = await learningStore.update(() => applyRecommendedLearning(previousLearning));
-      await store.appendActivity({
-        kind: 'setup',
-        message: 'Recommended setup enabled: all-sites starter protection, local learning, automatic eligible-site enrollment and click intelligence.'
-      });
-      return {
-        ok: true,
-        state: nextState,
-        protection: await getProtectionEngineStatus(browserApi, nextState),
-        learning,
-        permissions: { websiteAccess: true, webNavigation: true, alarms: true }
-      };
-    } catch (error) {
-      const restoredState = await store.write(previousState).catch((rollbackError) => {
-        console.error(`${APP_NAME}: recommended setup settings rollback failed`, rollbackError);
-        return null;
-      });
-      if (restoredState) {
-        await synchronizeAllNetworkRules(restoredState).catch((rollbackError) => {
-          console.error(`${APP_NAME}: recommended setup protection rollback failed`, rollbackError);
-        });
-      }
-      if (learningWriteAttempted) {
-        await learningStore.write(previousLearning).catch((rollbackError) => {
-          console.error(`${APP_NAME}: recommended setup learning rollback failed`, rollbackError);
-        });
-      }
-      throw error;
-    }
-  });
+  const state = await store.read();
+  if (!state.globalEnabled || state.siteOverrides[hostname] === false) {
+    throw new Error('Enable LocalCache and resume this website before applying custom CSS.');
+  }
+  const hasHostAccess = await browserApi.permissions.contains({ origins: [...SITE_HOST_PATTERNS] });
+  if (!hasHostAccess) throw new Error('Grant HTTP/HTTPS website access before using custom CSS.');
+  return { tab, hostname };
 }
+
+async function sendSiteCustomCssToTab(tabId, type, css = '') {
+  try {
+    if (typeof browserApi.scripting?.executeScript === 'function') {
+      await browserApi.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['src/content/site-custom-css-observer.js'] });
+    }
+    await browserApi.tabs.sendMessage(tabId, { type, css }, { frameId: 0 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 
 async function handleMessage(message, sender) {
   const validation = validateMessage(message);
@@ -212,14 +200,6 @@ async function handleMessage(message, sender) {
     }
     case COMMANDS.LEARNING_GET_STATE: {
       const learning = await learningStore.runDailyMaintenance();
-      return { ok: true, learning };
-    }
-    case COMMANDS.LEARNING_SET_ENABLED: {
-      const learning = await learningStore.setEnabled(message.enabled);
-      return { ok: true, learning };
-    }
-    case COMMANDS.LEARNING_SET_AUTO_ENROLL: {
-      const learning = await learningStore.setAutoEnroll(message.enabled);
       return { ok: true, learning };
     }
     case COMMANDS.LEARNING_SET_SITE: {
@@ -291,14 +271,11 @@ async function handleMessage(message, sender) {
       const state = await store.read();
       return { ok: true, activity: state.activity };
     }
-    case COMMANDS.ENABLE_RECOMMENDED_SETUP: {
-      return applyRecommendedSetup();
-    }
     case COMMANDS.SET_POPUP_MODE: {
       if (message.mode !== 'off') {
         const hasNavigationAccess = await browserApi.permissions.contains({ permissions: ['webNavigation'] });
         if (!hasNavigationAccess) {
-          return { ok: false, permissionRequired: true, error: 'Grant the optional webNavigation permission before enabling popup observation or enforcement.' };
+          return { ok: false, permissionRequired: true, error: 'Use the single LocalCache permission setup in Settings, or grant webNavigation in your browser extension settings.' };
         }
         if (typeof browserApi.webNavigation?.onCreatedNavigationTarget?.addListener !== 'function'
           || typeof browserApi.tabs?.remove !== 'function') {
@@ -336,6 +313,7 @@ async function handleMessage(message, sender) {
         (draft) => { draft.globalEnabled = message.enabled; return draft; },
         (draft, previous) => { draft.globalEnabled = previous.globalEnabled; return draft; }
       );
+      await synchronizeSiteAccess();
       await store.appendActivity({ kind: 'setting', message: `Global state set to ${message.enabled ? 'on' : 'off'}.` });
       return { ok: true, state, protection: await getProtectionEngineStatus(browserApi, state) };
     }
@@ -354,16 +332,6 @@ async function handleMessage(message, sender) {
         }
       );
       await store.appendActivity({ kind: 'site-setting', hostname, message: message.enabled ? `LocalCache resumed for ${hostname}.` : `LocalCache paused for ${hostname}.` });
-      return { ok: true, state, protection: await getProtectionEngineStatus(browserApi, state) };
-    }
-    case COMMANDS.SET_PROTECTION_CATEGORY: {
-      const preferenceKey = message.category === 'adsAndTrackers' ? 'adAndTrackerProtection' : 'cryptominerProtection';
-      const state = await updateSettingsAndSyncProtection(
-        (draft) => { draft.preferences[preferenceKey] = message.enabled; return draft; },
-        (draft, previous) => { draft.preferences[preferenceKey] = previous.preferences[preferenceKey]; return draft; }
-      );
-      const label = message.category === 'adsAndTrackers' ? 'Ads & trackers' : 'Cryptominer protection';
-      await store.appendActivity({ kind: 'protection', message: `${label} protection ${message.enabled ? 'enabled' : 'disabled'}.` });
       return { ok: true, state, protection: await getProtectionEngineStatus(browserApi, state) };
     }
     case COMMANDS.SET_PROTECTION_SCOPE: {
@@ -561,29 +529,76 @@ async function handleMessage(message, sender) {
     case COMMANDS.DOWNLOAD_QUEUE_RESUME:
     case COMMANDS.DOWNLOAD_QUEUE_NATIVE_FALLBACK:
     case COMMANDS.DOWNLOAD_QUEUE_CANCEL:
-    case COMMANDS.DOWNLOAD_QUEUE_SAVED:
-    case COMMANDS.DOWNLOAD_INTERCEPTION_SET: {
-      const result = await downloadCoordinator.handleMessage(message, sender);
-      if (!result?.ok) return result ?? { ok: false, error: 'Unsupported download manager command.' };
-      try {
-        const access = await synchronizeDownloadObserver(message.enabled === true);
-        if (message.enabled === true && !access.enabled) {
-          await downloadCoordinator.handleMessage({ type: COMMANDS.DOWNLOAD_INTERCEPTION_SET, enabled: false }, sender);
-          await synchronizeDownloadObserver(false);
-          return { ok: false, error: 'The download observer could not be registered. Interception has been turned back off.' };
-        }
-      } catch (error) {
-        if (message.enabled === true) {
-          await downloadCoordinator.handleMessage({ type: COMMANDS.DOWNLOAD_INTERCEPTION_SET, enabled: false }, sender).catch(() => {});
-          await synchronizeDownloadObserver(false).catch(() => {});
-        }
-        throw error;
-      }
-      return result;
+    case COMMANDS.DOWNLOAD_QUEUE_SAVED: {
+      return await downloadCoordinator.handleMessage(message, sender);
     }
     case COMMANDS.DOWNLOAD_RECORD_CLICK:
     case COMMANDS.DOWNLOAD_OBSERVER_STATUS:
       return await downloadCoordinator.handleMessage(message, sender);
+    case COMMANDS.SITE_INSIGHTS_RECORD: {
+      if (!siteInsightsObserverEnabled || !Number.isInteger(sender?.tab?.id) || sender.tab.incognito !== false || sender.frameId !== 0) {
+        return { ok: false, ignored: true };
+      }
+      const pageUrl = sender.url ?? sender.tab.url;
+      const hostname = safeHostname(sender.tab.url);
+      if (!hostname || !isEligibleSiteInsightsHostname(hostname) || safeHostname(pageUrl) !== hostname
+        || shouldExcludeLearningUrl(sender.tab.url) || shouldExcludeLearningUrl(pageUrl)) {
+        return { ok: false, ignored: true };
+      }
+      const current = await store.read();
+      if (!current.globalEnabled || current.siteOverrides[hostname] === false) return { ok: false, ignored: true };
+      const next = await siteInsightsStore.record({ hostname, snapshot: message.snapshot });
+      return { ok: true, siteCount: next.sites.length };
+    }
+    case COMMANDS.SITE_INSIGHTS_GET: {
+      const insights = await siteInsightsStore.read();
+      return { ok: true, sites: summarizeSiteInsights(insights) };
+    }
+    case COMMANDS.SITE_INSIGHTS_CLEAR: {
+      await siteInsightsStore.clear();
+      return { ok: true };
+    }
+
+    case COMMANDS.SITE_CSS_GET: {
+      try {
+        const { hostname } = await getSiteCustomCssTarget(message, sender);
+        return { ok: true, hostname, css: await siteCustomCssStore.get(hostname) };
+      } catch (error) {
+        return { ok: false, error: error?.message ?? 'Could not load this website’s custom CSS.' };
+      }
+    }
+    case COMMANDS.SITE_CSS_PREVIEW: {
+      try {
+        const { tab, hostname } = await getSiteCustomCssTarget(message, sender);
+        const validated = validateSiteCustomCss(hostname, message.css);
+        if (!validated.ok) return { ok: false, error: validated.error };
+        const applied = await sendSiteCustomCssToTab(tab.id, 'site-css:preview', validated.css);
+        return { ok: true, applied, needsReload: !applied, ruleCount: validated.ruleCount };
+      } catch (error) {
+        return { ok: false, error: error?.message ?? 'Could not preview custom CSS.' };
+      }
+    }
+    case COMMANDS.SITE_CSS_SAVE: {
+      try {
+        const { tab, hostname } = await getSiteCustomCssTarget(message, sender);
+        const saved = await siteCustomCssStore.set(hostname, message.css);
+        const css = saved.sites.find((site) => site.hostname === hostname)?.css ?? '';
+        const applied = await sendSiteCustomCssToTab(tab.id, 'site-css:apply', css);
+        return { ok: true, applied, needsReload: !applied, css };
+      } catch (error) {
+        return { ok: false, error: error?.message ?? 'Could not save custom CSS.' };
+      }
+    }
+    case COMMANDS.SITE_CSS_CLEAR: {
+      try {
+        const { tab, hostname } = await getSiteCustomCssTarget(message, sender);
+        await siteCustomCssStore.remove(hostname);
+        const applied = await sendSiteCustomCssToTab(tab.id, 'site-css:clear', '');
+        return { ok: true, applied, needsReload: !applied };
+      } catch (error) {
+        return { ok: false, error: error?.message ?? 'Could not remove custom CSS.' };
+      }
+    }
     case COMMANDS.RECORD_CLICK_INTENT: {
       if (!await ensureSiteObservationEnabled()) {
         return { ok: false, error: 'Site observation permission is not active.' };
@@ -1189,9 +1204,9 @@ async function synchronizeNavigationListeners() {
   return navigationListenersAttached;
 }
 
-async function synchronizeDownloadObserver(enabledOverride = null) {
+async function synchronizeDownloadObserver() {
   const settings = await downloadCoordinator.getSettings();
-  const requested = enabledOverride === null ? settings.interceptionEnabled : enabledOverride === true;
+  const requested = settings.interceptionEnabled;
   const [hasRequiredPermissions, hasAllSiteAccess] = await Promise.all([
     downloadCoordinator.hasPermission({ permissions: ['downloads', 'alarms', 'webRequest'] }),
     downloadCoordinator.hasPermission({ origins: [...SITE_HOST_PATTERNS] })
@@ -1224,6 +1239,18 @@ async function synchronizeSiteAccess() {
     permissions: browserApi.permissions,
     scripting: browserApi.scripting
   });
+  const currentState = await store.read();
+  let insightsResult = { enabled: false, registered: false };
+  try {
+    insightsResult = await syncSiteInsightsObserverRegistration({
+      permissions: browserApi.permissions,
+      scripting: browserApi.scripting,
+      enabled: currentState.globalEnabled
+    });
+  } catch (error) {
+    console.warn(`${APP_NAME}: site-insights observer is unavailable in this browser package`, error);
+  }
+  siteInsightsObserverEnabled = Boolean(insightsResult.enabled && insightsResult.registered);
 
   if (result.enabled) {
     if (!navigationListenersAttached) {
@@ -1240,7 +1267,7 @@ async function synchronizeSiteAccess() {
   }
   await synchronizeNavigationListeners();
 
-  return { ...result, enabled: siteObservationEnabled, registered: siteObservationEnabled && result.registered };
+  return { ...result, enabled: siteObservationEnabled, registered: siteObservationEnabled && result.registered, siteInsightsEnabled: siteInsightsObserverEnabled };
 }
 
 async function ensureSiteObservationEnabled() {
@@ -1276,16 +1303,6 @@ async function openDashboardFromActiveTab() {
   await browserApi.tabs.create(options);
 }
 
-// First install opens the dashboard so users can activate services themselves.
-// Updates never interrupt the user's browsing session with another welcome tab.
-browserApi.runtime.onInstalled?.addListener((details) => {
-  if (details?.reason !== 'install') return;
-  const welcomeUrl = `${browserApi.runtime.getURL('src/ui/dashboard.html')}?welcome=1`;
-  browserApi.tabs.create({ url: welcomeUrl }).catch((error) => {
-    console.error(`${APP_NAME}: could not open first-run setup`, error);
-  });
-});
-
 browserApi.commands?.onCommand?.addListener(async (command) => {
   if (command === 'open-dashboard') {
     await openDashboardFromActiveTab();
@@ -1298,46 +1315,82 @@ browserApi.alarms?.onAlarm?.addListener((alarm) => {
   }
 });
 
-browserApi.runtime.onStartup?.addListener(() => {
-  initializeFilterUpdateScheduler().catch((error) => console.error(`${APP_NAME}: could not restore filter update alarm`, error));
-  downloadCoordinator.recoverAndPump().catch((error) => console.error(`${APP_NAME}: could not recover download queue`, error));
+/**
+ * All durable engines use one lifecycle reconciler. This makes worker starts,
+ * browser restarts, installation and permission changes converge on the same
+ * state instead of relying on independent fire-and-forget boot tasks.
+ */
+const startupReconciler = createStartupReconciler([
+  { name: 'settings', run: () => store.read() },
+  { name: 'networkProtection', run: (reason) => reconcileNetworkRules(`startup:${reason}`) },
+  { name: 'siteObservers', run: () => synchronizeSiteAccess() },
+  { name: 'popupNavigation', run: () => synchronizeNavigationListeners() },
+  {
+    name: 'downloads',
+    run: async () => {
+      const initialized = await downloadCoordinator.initialize();
+      const coordinator = await downloadCoordinator.onPermissionsChanged();
+      const observer = await synchronizeDownloadObserver();
+      return { initialized, ...coordinator, observer };
+    }
+  },
+  { name: 'filterUpdateScheduler', run: () => initializeFilterUpdateScheduler() },
+  { name: 'learningMaintenance', run: () => learningStore.runDailyMaintenance() }
+], {
+  onError: ({ name, reason, error }) => {
+    console.error(`${APP_NAME}: ${name} startup reconciliation failed (${reason})`, error);
+  }
 });
 
-// Keep optional host and navigation access synchronized with content-script registration.
-reconcileNetworkRules('startup')
-  .catch((error) => console.error(`${APP_NAME}: startup network rules sync failed`, error));
+function reconcileAllServices(reason) {
+  return startupReconciler(reason).then((report) => {
+    if (!report.ok) {
+      const failed = Object.entries(report.results).filter(([, result]) => !result.ok).map(([name]) => name);
+      console.warn(`${APP_NAME}: startup completed with unavailable services: ${failed.join(', ')}`);
+    }
+    return report;
+  });
+}
 
-synchronizeSiteAccess()
-  .catch((error) => console.error(`${APP_NAME}: site access sync failed`, error));
-synchronizeNavigationListeners()
-  .catch((error) => console.error(`${APP_NAME}: popup navigation setup failed`, error));
+// First install opens the dashboard for the one user-gesture permission grant.
+// Updates never interrupt browsing. All already-permitted services start either way.
+browserApi.runtime.onInstalled?.addListener((details) => {
+  if (details?.reason === 'install') {
+    const welcomeUrl = `${browserApi.runtime.getURL('src/ui/dashboard.html')}?welcome=1`;
+    browserApi.tabs.create({ url: welcomeUrl }).catch((error) => {
+      console.error(`${APP_NAME}: could not open first-run setup`, error);
+    });
+  }
+  reconcileAllServices(`installed:${details?.reason ?? 'unknown'}`).catch((error) => {
+    console.error(`${APP_NAME}: installation reconciliation failed`, error);
+  });
+});
 
+browserApi.runtime.onStartup?.addListener(() => {
+  reconcileAllServices('browser-startup').catch((error) => {
+    console.error(`${APP_NAME}: browser-startup reconciliation failed`, error);
+  });
+});
+
+// A permission change re-runs the complete, idempotent service reconciliation.
+// Revoked grants unregister dependent observers and stop only affected engines.
 browserApi.permissions.onAdded?.addListener(() => {
-  downloadCoordinator.onPermissionsChanged().catch((error) => console.error(`${APP_NAME}: download permission reconciliation failed`, error))
-    .finally(() => synchronizeDownloadObserver().catch((error) => console.error(`${APP_NAME}: download observer synchronization failed`, error)));
-  // Permission events occur in response to an explicit user action. Reconcile
-  // network rules as well as optional click-observer registration.
-  synchronizeNavigationListeners().catch((error) => console.error(`${APP_NAME}: navigation listener registration failed`, error));
-  synchronizeSiteAccess().catch((error) => console.error(`${APP_NAME}: site access registration failed`, error));
-  reconcileNetworkRules('permission added')
-    .catch((error) => console.error(`${APP_NAME}: protection permission sync failed`, error));
+  reconcileAllServices('permission-added').catch((error) => {
+    console.error(`${APP_NAME}: permission-add reconciliation failed`, error);
+  });
 });
 browserApi.permissions.onRemoved?.addListener((removed) => {
-  downloadCoordinator.onPermissionsChanged().catch((error) => console.error(`${APP_NAME}: download permission reconciliation failed`, error))
-    .finally(() => synchronizeDownloadObserver().catch((error) => console.error(`${APP_NAME}: download observer synchronization failed`, error)));
-  if (removed?.permissions?.includes('alarms')) {
-    disableScheduledUpdatesForMissingAlarmPermission().catch((error) => console.error(`${APP_NAME}: could not pause scheduled updates`, error));
-  }
-  synchronizeSiteAccess().catch((error) => console.error(`${APP_NAME}: site access removal failed`, error));
-  reconcileNetworkRules('permission removed')
-    .catch((error) => console.error(`${APP_NAME}: protection permission removal sync failed`, error));
+  const prepare = removed?.permissions?.includes('alarms')
+    ? disableScheduledUpdatesForMissingAlarmPermission()
+    : Promise.resolve();
+  prepare.then(() => reconcileAllServices('permission-removed')).catch((error) => {
+    console.error(`${APP_NAME}: permission-removal reconciliation failed`, error);
+  });
 });
 
-// Ensure storage has a schema-versioned state before the UI asks for it.
-store.read().catch((error) => console.error(`${APP_NAME}: state initialization failed`, error));
-downloadCoordinator.initialize()
-  .then(() => downloadCoordinator.onPermissionsChanged())
-  .then(() => synchronizeDownloadObserver())
-  .catch((error) => console.error(`${APP_NAME}: download queue initialization failed`, error));
-initializeFilterUpdateScheduler().catch((error) => console.error(`${APP_NAME}: filter update alarm initialization failed`, error));
-learningStore.runDailyMaintenance().catch((error) => console.error(`${APP_NAME}: local learning maintenance failed`, error));
+// A worker may be started for messages/alarms without a full browser restart.
+// Reconcile once on every worker load so MV3 suspension never leaves services
+// dependent on stale in-memory listener state.
+reconcileAllServices('worker-start').catch((error) => {
+  console.error(`${APP_NAME}: worker-start reconciliation failed`, error);
+});

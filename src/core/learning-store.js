@@ -68,8 +68,8 @@ function createDefaultSite(hostname, enabled = true) {
 export function createDefaultLearningState() {
   return {
     schemaVersion: LEARNING_SCHEMA_VERSION,
-    enabled: false,
-    autoEnroll: false,
+    enabled: true,
+    autoEnroll: true,
     sites: [],
     lastMaintenanceDay: null,
     updatedAt: new Date().toISOString()
@@ -121,7 +121,7 @@ function isStrictLegacyLearningStateV1(input) {
 
 export function sanitizeLegacyLearningStateV1(input) {
   const defaults = {
-    schemaVersion: 1, enabled: false, sites: [], lastMaintenanceDay: null,
+    schemaVersion: 1, enabled: true, sites: [], lastMaintenanceDay: null,
     updatedAt: new Date().toISOString()
   };
   if (!isRecord(input) || input.schemaVersion !== 1) return defaults;
@@ -143,7 +143,10 @@ export function sanitizeLegacyLearningStateV1(input) {
   }
   return {
     schemaVersion: 1,
-    enabled: input.enabled === true,
+    // Learning and eligible-site enrollment are permission-derived defaults.
+    // Collection still remains gated by the host/navigation permissions in the
+    // observer registration path, not by this encrypted profile flag.
+    enabled: true,
     sites,
     lastMaintenanceDay: isValidLearningDay(input.lastMaintenanceDay) ? input.lastMaintenanceDay : null,
     updatedAt: typeof input.updatedAt === 'string' && Number.isFinite(Date.parse(input.updatedAt))
@@ -219,8 +222,8 @@ export function sanitizeLearningState(input) {
   }
   return {
     schemaVersion: LEARNING_SCHEMA_VERSION,
-    enabled: input.enabled === true,
-    autoEnroll: input.autoEnroll === true,
+    enabled: true,
+    autoEnroll: true,
     sites,
     lastMaintenanceDay: isValidLearningDay(input.lastMaintenanceDay) ? input.lastMaintenanceDay : null,
     updatedAt: typeof input.updatedAt === 'string' && Number.isFinite(Date.parse(input.updatedAt))
@@ -387,24 +390,6 @@ export class LearningStore {
     });
     this.updateQueue = run.catch(() => {});
     return run;
-  }
-
-  async setEnabled(enabled) {
-    if (typeof enabled !== 'boolean') throw new Error('Learning enabled state must be a boolean.');
-    return this.update((state) => {
-      if (state.enabled === enabled) return null;
-      state.enabled = enabled;
-      return state;
-    });
-  }
-
-  async setAutoEnroll(enabled) {
-    if (typeof enabled !== 'boolean') throw new Error('Automatic website enrollment state must be a boolean.');
-    return this.update((state) => {
-      if (state.autoEnroll === enabled) return null;
-      state.autoEnroll = enabled;
-      return state;
-    });
   }
 
   async setSiteEnabled(hostname, enabled) {

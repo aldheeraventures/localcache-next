@@ -10,14 +10,14 @@
   <main class="popup-shell">
     <header class="brand-row">
       <div class="brand-mark" aria-hidden="true"><img src="../../icons/icon48.png" alt=""></div>
-      <div class="brand-copy"><strong>LocalCache</strong><span>Next · 1.0.0</span></div>
-      <span class="status-pill status-preview">BROWSER QA</span>
+      <div class="brand-copy"><strong>LocalCache</strong><span>Next · 1.0.2</span></div>
+      <span class="status-pill status-preview">PUBLIC BETA</span>
     </header>
 
     <section id="permission-card" class="permission-card" hidden>
-      <strong>Choose where LocalCache can work</strong>
-      <p>Enable click observation across HTTP and HTTPS websites. This grants website access and navigation-event metadata so LocalCache can connect a clicked link to its redirecting tab. Reload open pages after granting.</p>
-      <button id="grant-site-access" class="button button-primary button-full" type="button">Enable on websites</button>
+      <strong>Some capabilities need permission</strong>
+      <p id="permission-copy">Checking supported browser permissions…</p>
+      <button id="open-permissions" class="button button-primary button-full" type="button">Review permissions in dashboard</button>
     </section>
 
     <section class="site-card">
@@ -34,7 +34,7 @@
         <input id="global-toggle" class="switch" type="checkbox" checked>
       </label>
       <div class="setting-row setting-row-static">
-        <span><strong>Click intelligence</strong><small>Exact-click correlation · review only</small></span>
+        <span><strong>Click intelligence</strong><small>Exact-click correlation · safety checks</small></span>
         <span class="mini-state">OBSERVE</span>
       </div>
     </section>
@@ -46,8 +46,8 @@
     </section>
 
     <div class="notice-box" role="note">
-      <strong>Protection controls are opt-in.</strong>
-      <p>Network filters and popup protection have separate controls in the dashboard. Download interception is an additional opt-in and falls back to the native browser downloader whenever correlation or transfer safety cannot be proven.</p>
+      <strong>Protection is permission-driven.</strong>
+      <p>Grant the supported permissions once in the dashboard. Each implemented capability activates automatically when its complete requirements are met. Safe native-download fallback remains in place whenever interception or transfer conditions cannot be proven.</p>
     </div>
 
     <footer class="popup-footer">

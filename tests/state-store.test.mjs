@@ -27,7 +27,7 @@ test('store preserves stored preferences and applies defaults', async () => {
   const store = new StateStore(mockStorage({ [STATE_KEY]: stored }));
   const state = await store.read();
   assert.equal(state.globalEnabled, false);
-  assert.equal(state.preferences.popupProtectionMode, 'observe');
+  assert.equal(state.preferences.popupProtectionMode, 'enforce');
 });
 
 
@@ -46,7 +46,7 @@ test('store migrates v1 settings to v3 without losing preferences and preserves 
   assert.equal(migrated.globalEnabled, false);
   assert.deepEqual(migrated.siteOverrides, { 'example.com': false });
   assert.equal(migrated.preferences.adAndTrackerProtection, true);
-  assert.equal(migrated.preferences.cryptominerProtection, false);
+  assert.equal(migrated.preferences.cryptominerProtection, true);
   assert.equal(migrated.activity[0].message, 'kept');
   assert.equal(storage.data[STATE_KEY].schemaVersion, 3);
 });
@@ -118,13 +118,13 @@ test('store bounds per-site pause preferences to the rule-engine safety limit', 
 });
 
 
-test('fresh installs start with selected-sites scope and no protected sites', async () => {
+test('fresh installs protect all websites by default and retain an empty explicit-site list', async () => {
   const state = await new StateStore(mockStorage()).read();
-  assert.equal(state.preferences.protectionScope, 'selected-sites');
+  assert.equal(state.preferences.protectionScope, 'all-sites');
   assert.deepEqual(state.protectedSites, []);
 });
 
-test('legacy profiles with enabled network categories migrate to all-sites to preserve prior behavior', async () => {
+test('legacy profiles preserve an explicit selected-site scope while normalizing categories active', async () => {
   const legacy = createDefaultState();
   legacy.schemaVersion = 2;
   legacy.preferences.adAndTrackerProtection = true;
@@ -132,7 +132,7 @@ test('legacy profiles with enabled network categories migrate to all-sites to pr
   legacy.protectedSites = ['example.com'];
   const state = await new StateStore(mockStorage({ [STATE_KEY]: legacy })).read();
   assert.equal(state.schemaVersion, 3);
-  assert.equal(state.preferences.protectionScope, 'all-sites');
+  assert.equal(state.preferences.protectionScope, 'selected-sites');
   assert.deepEqual(state.protectedSites, []);
 });
 

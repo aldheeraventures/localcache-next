@@ -1,8 +1,7 @@
 export const APP_NAME = 'LocalCache Next';
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.2';
 export const STATE_KEY = 'localcache.next.state.v1';
 export const STATE_SCHEMA_VERSION = 3;
-export const DOWNLOAD_SETTINGS_KEY = 'localcache.next.download-settings.v1';
 export const DOWNLOAD_QUEUE_ALARM_NAME = 'localcache-next-download-queue-recovery';
 export const CLICK_INTENT_TTL_MS = 2_500;
 export const POPUP_CANDIDATE_TTL_MS = 8_000;
@@ -45,13 +44,11 @@ export const COMMANDS = Object.freeze({
   SET_GLOBAL_ENABLED: 'state:set-global-enabled',
   SET_POPUP_MODE: 'popup:set-mode',
   SET_POPUP_DOMAIN_RULE: 'popup:set-domain-rule',
-  ENABLE_RECOMMENDED_SETUP: 'setup:enable-recommended',
   SET_SITE_ENABLED: 'state:set-site-enabled',
   RECORD_CLICK_INTENT: 'protection:record-click-intent',
   GET_ACTIVITY: 'activity:get',
   OPEN_DASHBOARD: 'ui:open-dashboard',
   SYNC_SITE_ACCESS: 'permissions:sync-site-access',
-  SET_PROTECTION_CATEGORY: 'protection:set-category',
   SET_PROTECTION_SCOPE: 'protection:set-scope',
   SET_PROTECTED_SITE: 'protection:set-protected-site',
   REMOVE_PROTECTED_SITE: 'protection:remove-protected-site',
@@ -68,8 +65,6 @@ export const COMMANDS = Object.freeze({
   BACKUP_IMPORT: 'backup:import',
   INSTALL_IDENTITY_GET: 'identity:get-install-code',
   LEARNING_GET_STATE: 'learning:get-state',
-  LEARNING_SET_ENABLED: 'learning:set-enabled',
-  LEARNING_SET_AUTO_ENROLL: 'learning:set-auto-enroll',
   LEARNING_SET_SITE: 'learning:set-site',
   LEARNING_REMOVE_SITE: 'learning:remove-site',
   LEARNING_CLEAR: 'learning:clear',
@@ -85,9 +80,15 @@ export const COMMANDS = Object.freeze({
   DOWNLOAD_QUEUE_NATIVE_FALLBACK: 'download:queue-native-fallback',
   DOWNLOAD_QUEUE_CANCEL: 'download:queue-cancel',
   DOWNLOAD_QUEUE_SAVED: 'download:queue-saved',
-  DOWNLOAD_INTERCEPTION_SET: 'download:interception-set',
   DOWNLOAD_RECORD_CLICK: 'download:record-click',
-  DOWNLOAD_OBSERVER_STATUS: 'download:observer-status'
+  DOWNLOAD_OBSERVER_STATUS: 'download:observer-status',
+  SITE_INSIGHTS_RECORD: 'site-insights:record',
+  SITE_INSIGHTS_GET: 'site-insights:get',
+  SITE_INSIGHTS_CLEAR: 'site-insights:clear',
+  SITE_CSS_GET: 'site-css:get',
+  SITE_CSS_PREVIEW: 'site-css:preview',
+  SITE_CSS_SAVE: 'site-css:save',
+  SITE_CSS_CLEAR: 'site-css:clear'
 });
 
 export function createDefaultState() {
@@ -97,12 +98,12 @@ export function createDefaultState() {
     siteOverrides: {},
     protectedSites: [],
     preferences: {
-      popupProtectionMode: 'observe',
+      popupProtectionMode: 'enforce',
       popupBlockedDomains: [],
       popupAllowedDomains: [],
-      protectionScope: 'selected-sites',
-      adAndTrackerProtection: false,
-      cryptominerProtection: false,
+      protectionScope: 'all-sites',
+      adAndTrackerProtection: true,
+      cryptominerProtection: true,
       smartCache: false,
       optimizationMode: 'automatic'
     },

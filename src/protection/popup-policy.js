@@ -35,7 +35,7 @@ export function decidePopupAction({
   allowedDomains = [],
   duplicateSameClick = false
 } = {}) {
-  if (!['off', 'observe', 'enforce'].includes(mode)) return { action: 'allow', reason: 'invalid-mode' };
+  if (!['off', 'enforce'].includes(mode)) return { action: 'allow', reason: 'invalid-mode' };
   if (mode === 'off') return { action: 'allow', reason: 'protection-off' };
 
   let url;
@@ -48,7 +48,6 @@ export function decidePopupAction({
   if (popupDomainMatches(hostname, allowedDomains)) {
     return { action: 'allow', reason: 'user-allowlist', hostname };
   }
-  if (mode !== 'enforce') return { action: 'observe', reason: 'observation-only', hostname };
   if (popupDomainMatches(hostname, blockedDomains)) {
     return { action: 'close', reason: 'user-blocklist', hostname };
   }

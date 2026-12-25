@@ -29,7 +29,7 @@ async function refreshActiveDownloads() {
       label.textContent = 'Not enabled';
       const copy = document.createElement('p');
       copy.className = 'muted small';
-      copy.textContent = 'Enable the optional Downloads permission in the manager to show active transfers here.';
+      copy.textContent = 'Grant the supported permissions from the dashboard to manage LocalCache downloads.';
       list.append(copy);
       return;
     }
@@ -79,7 +79,11 @@ async function refresh() {
     if (!response?.ok) throw new Error(response?.error ?? 'Could not read LocalCache state.');
     currentState = response.state;
     const hostname = currentState.currentSite;
-    byId('permission-card').hidden = currentState.clickObservationEnabled;
+    const missingPermissions = Object.entries(currentState.permissions ?? {}).filter(([, granted]) => granted !== true).map(([name]) => name);
+    byId('permission-card').hidden = missingPermissions.length === 0;
+    byId('permission-copy').textContent = missingPermissions.length
+      ? `Some LocalCache capabilities are inactive because permissions are missing: ${missingPermissions.join(', ')}. Open the dashboard to review the combined permission request.`
+      : 'All supported optional permissions are granted. LocalCache activates eligible capabilities automatically.';
     byId('site-host').textContent = hostname ?? 'No website detected';
     const protectionActive = Object.values(currentState.protection?.activeCategories ?? {}).some(Boolean);
     byId('site-status').textContent = !hostname ? 'Unavailable' : currentState.currentSitePaused ? 'Paused' : !currentState.globalEnabled ? 'Global off' : protectionActive ? 'Protected' : 'Protection off';
@@ -97,15 +101,7 @@ async function refresh() {
 
 byId('global-toggle').addEventListener('change', async (event) => {
   const enabled = event.currentTarget.checked;
-  const hasConfiguredProtection = currentState?.preferences?.adAndTrackerProtection || currentState?.preferences?.cryptominerProtection;
-  if (enabled && hasConfiguredProtection && !currentState?.protection?.hasHostAccess) {
-    const granted = await browserApi.permissions.request({ origins: ['http://*/*', 'https://*/*'] });
-    if (!granted) {
-      event.currentTarget.checked = false;
-      setFeedback('Website access was not granted. Protection remains inactive.');
-      return;
-    }
-  }
+  // Permission grants are handled once in the dashboard. The master switch is policy, not consent.
   const result = await sendMessage({ type: COMMANDS.SET_GLOBAL_ENABLED, enabled });
   if (!result?.ok) {
     event.currentTarget.checked = !enabled;
@@ -132,23 +128,12 @@ byId('site-toggle').addEventListener('click', async () => {
   await refresh();
 });
 
-byId('grant-site-access').addEventListener('click', async () => {
+byId('open-permissions').addEventListener('click', async () => {
   try {
-    const granted = await browserApi.permissions.request({
-      permissions: ['webNavigation'],
-      origins: ['http://*/*', 'https://*/*']
-    });
-    if (granted) {
-      const sync = await sendMessage({ type: COMMANDS.SYNC_SITE_ACCESS });
-      if (!sync?.ok || !sync.registered) throw new Error(sync?.error ?? 'Website access was granted, but the observer could not be registered.');
-      setFeedback('Website and navigation access granted. Reload this page to start click observation.');
-    } else {
-      setFeedback('Required access was not granted.');
-    }
-    await refresh();
-  } catch (error) {
-    setFeedback(error.message);
-  }
+    const result = await sendMessage({ type: COMMANDS.OPEN_DASHBOARD });
+    if (!result?.ok) throw new Error(result?.error ?? 'Could not open the dashboard.');
+    window.close();
+  } catch (error) { setFeedback(error.message); }
 });
 
 async function openDownloadsPage() {
