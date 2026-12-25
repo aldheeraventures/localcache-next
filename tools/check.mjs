@@ -20,8 +20,8 @@ if (missing.length) {
 }
 if (manifest.manifest_version !== 3) throw new Error('The Chromium acceptance package must use Manifest V3.');
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-if (manifest.version !== packageJson.version || manifest.version !== '1.0.1') {
-  throw new Error('Manifest and package versions must both be 1.0.1 for the permission-driven activation release.');
+if (manifest.version !== packageJson.version || manifest.version !== '1.0.2') {
+  throw new Error('Manifest and package versions must both be 1.0.2 for the automated service startup Beta.');
 }
 const expectedPermissions = ['activeTab', 'declarativeNetRequest', 'scripting', 'storage'];
 if ([...manifest.permissions].sort().join('|') !== expectedPermissions.sort().join('|')) {
@@ -68,9 +68,9 @@ if ((dashboardJs.match(/browserApi\.permissions\.request\(request\)/g) ?? []).le
   || /permissions\.request\(\{/.test(dashboardJs)) {
   throw new Error('Optional permissions must use one combined dashboard request; popup and feature actions must not open separate permission prompts.');
 }
-if (!popupHtml.includes('Next · 1.0.1') || !popupHtml.includes('open-permissions')
-  || popupHtml.includes('Protection controls are opt-in') || !downloadsHtml.includes('1.0.1 Downloads')) {
-  throw new Error('The toolbar and Downloads surfaces must reflect the 1.0.1 permission-driven contract.');
+if (!popupHtml.includes('Next · 1.0.2') || !popupHtml.includes('open-permissions')
+  || popupHtml.includes('Protection controls are opt-in') || !downloadsHtml.includes('1.0.2 Downloads')) {
+  throw new Error('The toolbar and Downloads surfaces must reflect the 1.0.2 Beta contract.');
 }
 if (!dashboardHtml.includes('Grant supported permissions') || !dashboardJs.includes('getDeclaredOptionalPermissions')
   || !dashboardJs.includes('browserApi.permissions.request(request)')) {

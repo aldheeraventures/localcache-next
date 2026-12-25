@@ -127,8 +127,13 @@ test('first-run dashboard exposes one recommended setup action and honest servic
 test('first installation opens the dashboard, while extension updates do not reopen onboarding', () => {
   const worker = fs.readFileSync(new URL('../src/background/service-worker.js', import.meta.url), 'utf8');
   assert.match(worker, /runtime\.onInstalled\?\.addListener/);
-  assert.match(worker, /details\?\.reason !== 'install'/);
+  assert.match(worker, /details\?\.reason === 'install'/);
   assert.match(worker, /welcome=1/);
+  assert.match(worker, /reconcileAllServices\('worker-start'\)/);
+  assert.match(worker, /downloadCoordinator\.initialize\(\)/);
+  assert.match(worker, /runtime\.onStartup\?\.addListener/);
+  assert.match(worker, /permissions\.onAdded\?\.addListener/);
+  assert.match(worker, /permissions\.onRemoved\?\.addListener/);
 });
 
 
@@ -150,7 +155,7 @@ test('toolbar popup routes permission consent to the single dashboard flow', () 
   assert.doesNotMatch(popupJs, /permissions\.request/);
   assert.doesNotMatch(popupHtml, /grant-site-access|Enable on websites|Protection controls are opt-in/);
   assert.match(popupJs, /open-permissions/);
-  assert.match(popupHtml, /Next · 1\.0\.1/);
+  assert.match(popupHtml, /Next · 1\.0\.2/);
 });
 
 test('dashboard is the sole combined permission request surface outside Opera adapter', () => {

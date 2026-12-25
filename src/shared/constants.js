@@ -1,5 +1,5 @@
 export const APP_NAME = 'LocalCache Next';
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.0.2';
 export const STATE_KEY = 'localcache.next.state.v1';
 export const STATE_SCHEMA_VERSION = 3;
 export const DOWNLOAD_QUEUE_ALARM_NAME = 'localcache-next-download-queue-recovery';

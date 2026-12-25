@@ -1,6 +1,6 @@
 {
   "name": "localcache-next",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "description": "Local-first browsing protection with permission-derived activation, popup controls, encrypted local learning and persistent downloads.",

@@ -12,7 +12,7 @@ const baseManifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json')
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 if (baseManifest.version !== packageJson.version) throw new Error('package.json and manifest.json versions must match.');
 const version = packageJson.version;
-if (version !== '1.0.1') throw new Error('This build script is configured for the LocalCache Next 1.0.1 permission-driven activation release.');
+if (version !== '1.0.2') throw new Error('This build script is configured for the LocalCache Next 1.0.2 automated service startup Beta.');
 
 const TARGETS = [
   { id: 'Chrome', family: 'chromium', title: 'Chrome MV3', status: 'primary browser-acceptance target' },
@@ -232,7 +232,7 @@ function writeTargetPackage(target) {
         : target.family === 'firefox-android'
           ? '- Android candidate uses the Firefox event-page background script and DNR. Android Downloads API exposure and installation are feature-detected but unverified; do not infer desktop compatibility. Advanced download interception is experimental until the Android Downloads, webRequest and file-saving APIs are runtime-tested.'
           : target.family === 'firefox'
-            ? '- Firefox desktop uses the MV3 background.scripts event-page declaration without the unsupported service_worker key. DNR rules run in all-websites mode only; no Chrome topDomains condition is sent. Save-to-file may use a bounded Blob path if the File System Access API is not available.'
+            ? '- Firefox desktop uses the MV3 background.scripts event-page declaration (without the unsupported service_worker key). DNR rules run in all-websites mode only; no Chrome topDomains condition is sent. Save-to-file may use a bounded Blob path if the File System Access API is not available.'
             : '- Download engine v0.18 adds a persistent encrypted LocalCache queue, optional exact-click correlation with redirects, URL refresh and guarded segmented range transfers. Every browser still requires individual live tests. Native browser download is the fallback.\n- LocalCache requests the optional permissions declared by the browser package together during first-run activation. Supported services reconcile automatically from the permissions granted; download interception does not have a separate enable switch.\n- Chromium-family package uses a runtime probe for both topDomains and excludedTopDomains. Selected-site network enforcement is enabled only if the target browser preserves both conditions in a dynamic rule read-back.'
     ].join('\n') + '\n');
   }

@@ -1,6 +1,6 @@
 # Getting started
 
-LocalCache Next 1.0.1 is a browser-acceptance build, not a production-certified release. Automated validation does not replace real-browser testing.
+LocalCache Next 1.0.2 is a public Beta build, not a production-certified release. Automated validation does not replace real-browser testing.
 
 ## Build from source
 
@@ -19,11 +19,11 @@ Safari packages require Apple app/Xcode packaging. Firefox Android is an experim
 
 On first run, open the dashboard and use **Grant supported permissions**. The browser receives one combined request for the optional permissions declared by that browser package. Each implemented service activates automatically when all of its required permissions and APIs are available. A partial grant activates only eligible services; review missing permissions in Settings and the browser's extension settings. The toolbar popup, download manager and filter-source actions do not issue separate permission requests.
 
-Permission revocation stops dependent capabilities and a restored grant triggers reconciliation. User-facing policy controls remain available, including the LocalCache master pause, site exclusions, protection scope, popup Off mode, filter-source review and download-job actions.
+Permission revocation stops dependent capabilities and a restored grant triggers a complete, serialized startup reconciliation. The same reconciliation runs when the extension worker starts or the browser restarts. A failure in one subsystem does not prevent other eligible subsystems from initializing. User-facing policy controls remain available, including the LocalCache master pause, site exclusions, protection scope, popup Off mode, filter-source review and download-job actions.
 
 ## Feature scope
 
-This release includes network protection, conservative popup controls, reviewed custom filter sources, encrypted local learning and profile portability, and the persistent Downloads workflow. Smart caching, adaptive optimization, predictive DNS, performance measurement, website technology profiling, website error diagnosis, page repair/undo, query cleaning, complete cosmetic/scriptlet filtering and learning-driven automatic enforcement are not included in 1.0.1.
+This Beta includes network protection, conservative popup controls, reviewed custom filter sources, encrypted local learning and profile portability, the persistent Downloads workflow, local performance/website-health observation, manual per-site CSS, and coordinated service startup. Smart caching, adaptive optimization, predictive DNS, full-lifetime Core Web Vitals, root-cause website diagnosis, automated repair/undo, query cleaning, complete cosmetic/scriptlet filtering and learning-driven automatic enforcement are not included in 1.0.2.
 
 ## Report a problem
 

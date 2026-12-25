@@ -22,6 +22,7 @@ import { DownloadCoordinator } from './download-coordinator.js';
 import { LearningStore, LEARNING_KEY, createDefaultLearningState, localDayKey, shouldExcludeLearningUrl, isSensitiveLearningHostname } from '../core/learning-store.js';
 import { getAutoEnrollmentHostname } from '../core/learning-auto-enrollment.js';
 import { createEncryptedBackupEnvelope, decryptEncryptedBackupEnvelope, ENCRYPTED_BACKUP_FORMAT } from '../core/install-code.js';
+import { createStartupReconciler } from '../core/startup-reconciler.js';
 
 const store = new StateStore(browserApi.storage.local);
 const filterSourceStore = new FilterSourceStore(browserApi.storage.local);
@@ -996,7 +997,7 @@ function scheduleDuplicatePopupReview() {
 async function getPopupProtectionStatus(state = null) {
   const current = state ?? await store.read();
   const hasNavigationAccess = await browserApi.permissions.contains({ permissions: ['webNavigation'] });
-  return {
+  return {  return {
     supported: typeof browserApi.webNavigation?.onCreatedNavigationTarget?.addListener === 'function'
       && typeof browserApi.tabs?.remove === 'function',
     hasNavigationAccess,
@@ -1302,16 +1303,6 @@ async function openDashboardFromActiveTab() {
   await browserApi.tabs.create(options);
 }
 
-// First install opens the dashboard so users can activate services themselves.
-// Updates never interrupt the user's browsing session with another welcome tab.
-browserApi.runtime.onInstalled?.addListener((details) => {
-  if (details?.reason !== 'install') return;
-  const welcomeUrl = `${browserApi.runtime.getURL('src/ui/dashboard.html')}?welcome=1`;
-  browserApi.tabs.create({ url: welcomeUrl }).catch((error) => {
-    console.error(`${APP_NAME}: could not open first-run setup`, error);
-  });
-});
-
 browserApi.commands?.onCommand?.addListener(async (command) => {
   if (command === 'open-dashboard') {
     await openDashboardFromActiveTab();
@@ -1324,46 +1315,82 @@ browserApi.alarms?.onAlarm?.addListener((alarm) => {
   }
 });
 
-browserApi.runtime.onStartup?.addListener(() => {
-  initializeFilterUpdateScheduler().catch((error) => console.error(`${APP_NAME}: could not restore filter update alarm`, error));
-  downloadCoordinator.recoverAndPump().catch((error) => console.error(`${APP_NAME}: could not recover download queue`, error));
+/**
+ * All durable engines use one lifecycle reconciler. This makes worker starts,
+ * browser restarts, installation and permission changes converge on the same
+ * state instead of relying on independent fire-and-forget boot tasks.
+ */
+const startupReconciler = createStartupReconciler([
+  { name: 'settings', run: () => store.read() },
+  { name: 'networkProtection', run: (reason) => reconcileNetworkRules(`startup:${reason}`) },
+  { name: 'siteObservers', run: () => synchronizeSiteAccess() },
+  { name: 'popupNavigation', run: () => synchronizeNavigationListeners() },
+  {
+    name: 'downloads',
+    run: async () => {
+      const initialized = await downloadCoordinator.initialize();
+      const coordinator = await downloadCoordinator.onPermissionsChanged();
+      const observer = await synchronizeDownloadObserver();
+      return { initialized, ...coordinator, observer };
+    }
+  },
+  { name: 'filterUpdateScheduler', run: () => initializeFilterUpdateScheduler() },
+  { name: 'learningMaintenance', run: () => learningStore.runDailyMaintenance() }
+], {
+  onError: ({ name, reason, error }) => {
+    console.error(`${APP_NAME}: ${name} startup reconciliation failed (${reason})`, error);
+  }
 });
 
-// Keep optional host and navigation access synchronized with content-script registration.
-reconcileNetworkRules('startup')
-  .catch((error) => console.error(`${APP_NAME}: startup network rules sync failed`, error));
+function reconcileAllServices(reason) {
+  return startupReconciler(reason).then((report) => {
+    if (!report.ok) {
+      const failed = Object.entries(report.results).filter(([, result]) => !result.ok).map(([name]) => name);
+      console.warn(`${APP_NAME}: startup completed with unavailable services: ${failed.join(', ')}`);
+    }
+    return report;
+  });
+}
 
-synchronizeSiteAccess()
-  .catch((error) => console.error(`${APP_NAME}: site access sync failed`, error));
-synchronizeNavigationListeners()
-  .catch((error) => console.error(`${APP_NAME}: popup navigation setup failed`, error));
+// First install opens the dashboard for the one user-gesture permission grant.
+// Updates never interrupt browsing. All already-permitted services start either way.
+browserApi.runtime.onInstalled?.addListener((details) => {
+  if (details?.reason === 'install') {
+    const welcomeUrl = `${browserApi.runtime.getURL('src/ui/dashboard.html')}?welcome=1`;
+    browserApi.tabs.create({ url: welcomeUrl }).catch((error) => {
+      console.error(`${APP_NAME}: could not open first-run setup`, error);
+    });
+  }
+  reconcileAllServices(`installed:${details?.reason ?? 'unknown'}`).catch((error) => {
+    console.error(`${APP_NAME}: installation reconciliation failed`, error);
+  });
+});
 
+browserApi.runtime.onStartup?.addListener(() => {
+  reconcileAllServices('browser-startup').catch((error) => {
+    console.error(`${APP_NAME}: browser-startup reconciliation failed`, error);
+  });
+});
+
+// A permission change re-runs the complete, idempotent service reconciliation.
+// Revoked grants unregister dependent observers and stop only affected engines.
 browserApi.permissions.onAdded?.addListener(() => {
-  downloadCoordinator.onPermissionsChanged().catch((error) => console.error(`${APP_NAME}: download permission reconciliation failed`, error))
-    .finally(() => synchronizeDownloadObserver().catch((error) => console.error(`${APP_NAME}: download observer synchronization failed`, error)));
-  // Permission events occur in response to an explicit user action. Reconcile
-  // network rules as well as optional click-observer registration.
-  synchronizeNavigationListeners().catch((error) => console.error(`${APP_NAME}: navigation listener registration failed`, error));
-  synchronizeSiteAccess().catch((error) => console.error(`${APP_NAME}: site access registration failed`, error));
-  reconcileNetworkRules('permission added')
-    .catch((error) => console.error(`${APP_NAME}: protection permission sync failed`, error));
+  reconcileAllServices('permission-added').catch((error) => {
+    console.error(`${APP_NAME}: permission-add reconciliation failed`, error);
+  });
 });
 browserApi.permissions.onRemoved?.addListener((removed) => {
-  downloadCoordinator.onPermissionsChanged().catch((error) => console.error(`${APP_NAME}: download permission reconciliation failed`, error))
-    .finally(() => synchronizeDownloadObserver().catch((error) => console.error(`${APP_NAME}: download observer synchronization failed`, error)));
-  if (removed?.permissions?.includes('alarms')) {
-    disableScheduledUpdatesForMissingAlarmPermission().catch((error) => console.error(`${APP_NAME}: could not pause scheduled updates`, error));
-  }
-  synchronizeSiteAccess().catch((error) => console.error(`${APP_NAME}: site access removal failed`, error));
-  reconcileNetworkRules('permission removed')
-    .catch((error) => console.error(`${APP_NAME}: protection permission removal sync failed`, error));
+  const prepare = removed?.permissions?.includes('alarms')
+    ? disableScheduledUpdatesForMissingAlarmPermission()
+    : Promise.resolve();
+  prepare.then(() => reconcileAllServices('permission-removed')).catch((error) => {
+    console.error(`${APP_NAME}: permission-removal reconciliation failed`, error);
+  });
 });
 
-// Ensure storage has a schema-versioned state before the UI asks for it.
-store.read().catch((error) => console.error(`${APP_NAME}: state initialization failed`, error));
-downloadCoordinator.initialize()
-  .then(() => downloadCoordinator.onPermissionsChanged())
-  .then(() => synchronizeDownloadObserver())
-  .catch((error) => console.error(`${APP_NAME}: download queue initialization failed`, error));
-initializeFilterUpdateScheduler().catch((error) => console.error(`${APP_NAME}: filter update alarm initialization failed`, error));
-learningStore.runDailyMaintenance().catch((error) => console.error(`${APP_NAME}: local learning maintenance failed`, error));
+// A worker may be started for messages/alarms without a full browser restart.
+// Reconcile once on every worker load so MV3 suspension never leaves services
+// dependent on stale in-memory listener state.
+reconcileAllServices('worker-start').catch((error) => {
+  console.error(`${APP_NAME}: worker-start reconciliation failed`, error);
+});
