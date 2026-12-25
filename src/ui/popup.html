@@ -1,22 +1,60 @@
-LocalCache Next
-LocalCacheNext · 1.0.2
-BROWSER QA
-Some capabilities need permission
-Checking supported browser permissions…
-Review permissions in dashboard
-CURRENT WEBSITE
-Checking website…—
-Reading this tab's LocalCache settings.
-Pause on this website
-Quick controls
-Preferences only
-LocalCache enabledMaster preference
-Click intelligenceExact-click correlation · safety checks
-OBSERVE
-Active downloads
-Checking…
-Checking native downloads…
-Manage all downloads
-Protection is permission-driven.
-Grant the supported permissions once in the dashboard. Each implemented capability activates automatically when its complete requirements are met. Safe native-download fallback remains in place whenever interception or transfer conditions cannot be proven.
-Open LocalCache dashboard ↗
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LocalCache Next</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body class="popup-body">
+  <main class="popup-shell">
+    <header class="brand-row">
+      <div class="brand-mark" aria-hidden="true"><img src="../../icons/icon48.png" alt=""></div>
+      <div class="brand-copy"><strong>LocalCache</strong><span>Next · 1.0.2</span></div>
+      <span class="status-pill status-preview">PUBLIC BETA</span>
+    </header>
+
+    <section id="permission-card" class="permission-card" hidden>
+      <strong>Some capabilities need permission</strong>
+      <p id="permission-copy">Checking supported browser permissions…</p>
+      <button id="open-permissions" class="button button-primary button-full" type="button">Review permissions in dashboard</button>
+    </section>
+
+    <section class="site-card">
+      <div class="section-kicker">CURRENT WEBSITE</div>
+      <div class="site-line"><strong id="site-host">Checking website…</strong><span id="site-status" class="status-dot-label">—</span></div>
+      <p id="site-copy" class="muted small">Reading this tab's LocalCache settings.</p>
+      <button id="site-toggle" class="button button-secondary button-full" type="button" disabled>Pause on this website</button>
+    </section>
+
+    <section class="quick-section">
+      <div class="section-heading"><h2>Quick controls</h2><span class="muted tiny">Preferences only</span></div>
+      <label class="setting-row" for="global-toggle">
+        <span><strong>LocalCache enabled</strong><small>Master preference</small></span>
+        <input id="global-toggle" class="switch" type="checkbox" checked>
+      </label>
+      <div class="setting-row setting-row-static">
+        <span><strong>Click intelligence</strong><small>Exact-click correlation · safety checks</small></span>
+        <span class="mini-state">OBSERVE</span>
+      </div>
+    </section>
+
+    <section class="quick-downloads" aria-labelledby="quick-downloads-title">
+      <div class="section-heading"><h2 id="quick-downloads-title">Active downloads</h2><span class="muted tiny" id="quick-downloads-state">Checking…</span></div>
+      <div id="quick-downloads-list" class="quick-downloads-list" aria-live="polite"><p class="muted small">Checking native downloads…</p></div>
+      <button id="open-downloads-inline" class="button button-secondary button-full" type="button">Manage all downloads</button>
+    </section>
+
+    <div class="notice-box" role="note">
+      <strong>Protection is permission-driven.</strong>
+      <p>Grant the supported permissions once in the dashboard. Each implemented capability activates automatically when its complete requirements are met. Safe native-download fallback remains in place whenever interception or transfer conditions cannot be proven.</p>
+    </div>
+
+    <footer class="popup-footer">
+      <button id="open-dashboard" class="button button-primary button-full" type="button">Open LocalCache dashboard <span aria-hidden="true">↗</span></button>
+      <span id="feedback" class="feedback" aria-live="polite"></span>
+    </footer>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
