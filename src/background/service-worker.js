@@ -997,7 +997,7 @@ function scheduleDuplicatePopupReview() {
 async function getPopupProtectionStatus(state = null) {
   const current = state ?? await store.read();
   const hasNavigationAccess = await browserApi.permissions.contains({ permissions: ['webNavigation'] });
-  return {  return {
+  return {
     supported: typeof browserApi.webNavigation?.onCreatedNavigationTarget?.addListener === 'function'
       && typeof browserApi.tabs?.remove === 'function',
     hasNavigationAccess,
