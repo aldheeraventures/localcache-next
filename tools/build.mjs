@@ -1,269 +1,145 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import os from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { adaptDnrRuleForTarget } from '../src/platform/network-capabilities.js';
+import { execFileSync } from 'node:child_process';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dist = path.join(root, 'dist');
-const baseManifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
-const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-if (baseManifest.version !== packageJson.version) throw new Error('package.json and manifest.json versions must match.');
-const version = packageJson.version;
-if (version !== '1.0.0') throw new Error('This build script is configured for the LocalCache Next 1.0.0 browser-acceptance release.');
-
-const TARGETS = [
-  { id: 'Chrome', family: 'chromium', title: 'Chrome MV3', status: 'primary browser-acceptance target' },
-  { id: 'Edge', family: 'chromium', title: 'Microsoft Edge MV3', status: 'browser-acceptance target' },
-  { id: 'Brave', family: 'chromium', title: 'Brave MV3', status: 'browser-acceptance target' },
-  { id: 'Vivaldi', family: 'chromium', title: 'Vivaldi MV3', status: 'browser-acceptance target' },
-  { id: 'Firefox-Desktop', family: 'firefox', title: 'Firefox Desktop MV3', status: 'browser-acceptance target' },
-  { id: 'Firefox-Android', family: 'firefox-android', title: 'Firefox Android MV3 candidate', status: 'experimental target; verify installability and API coverage' },
-  { id: 'Safari-macOS', family: 'safari', title: 'Safari macOS WebExtension input', status: 'Safari WebExtension input; Apple packaging required' },
-  { id: 'Safari-iOS', family: 'safari', title: 'Safari iOS WebExtension input', status: 'Safari iOS WebExtension input; containing app required' },
-  { id: 'Opera', family: 'opera-mv2', title: 'Opera MV2 webRequest local test package', status: 'local test package; store distribution not asserted' },
-  { id: 'Opera-GX', family: 'opera-mv2', title: 'Opera GX MV2 webRequest local test package', status: 'local test package; store distribution not asserted' }
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = resolve(ROOT, 'dist');
+const PACKAGE = join(DIST, 'LocalCache-AdBlocker-Chrome');
+const REQUIRED = [
+  'manifest.json','LICENSE','THIRD-PARTY-NOTICES.md','README.md',
+  'src/adblocker/background.js','src/adblocker/content/cosmetic.js',
+  'src/adblocker/ui/popup.html','src/adblocker/ui/popup.js',
+  'src/adblocker/ui/dashboard.html','src/adblocker/ui/dashboard.js',
+  'src/adblocker/ui/ui.css','rules/easylist-network.json',
+  'rules/easyprivacy-network.json','filters/cosmetic-filters.js',
+  'filters/metadata.json','docs/PRIVACY.md',
+  'third_party/easylist/easylist/easylist_general_block.txt',
+  'third_party/easylist/easyprivacy/easyprivacy_general.txt'
 ];
 
-fs.rmSync(dist, { recursive: true, force: true });
-fs.mkdirSync(dist, { recursive: true });
-
 function run(command, args, options = {}) {
-  const result = spawnSync(command, args, { encoding: 'utf8', windowsHide: true, ...options });
-  if (result.error) throw new Error(`Could not start ${command}: ${result.error.message}`);
-  if (result.status !== 0) {
-    const details = (result.stderr || result.stdout || '').trim();
-    throw new Error(`${command} exited with status ${result.status}${details ? `: ${details}` : '.'}`);
-  }
-  return result;
+  execFileSync(command, args, { stdio: 'inherit', ...options });
 }
-
-function createArchive(folderPath, archivePath) {
-  if (process.platform === 'win32') {
-    const script = "$ErrorActionPreference = 'Stop'; Compress-Archive -LiteralPath $env:LC_ZIP_INPUT -DestinationPath $env:LC_ZIP_OUTPUT -Force";
-    run('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
-      env: { ...process.env, LC_ZIP_INPUT: folderPath, LC_ZIP_OUTPUT: archivePath }
-    });
-  } else {
-    run('zip', ['-qr', archivePath, path.basename(folderPath)], { cwd: path.dirname(folderPath) });
-  }
+function sha256(buffer) {
+  return createHash('sha256').update(buffer).digest('hex');
 }
-
-function verifyArchive(archivePath, expectedFolder, requiredFile) {
-  if (process.platform === 'win32') {
-    const verificationDir = fs.mkdtempSync(path.join(os.tmpdir(), 'localcache-zip-check-'));
-    try {
-      const script = "$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath $env:LC_ZIP_FILE -DestinationPath $env:LC_ZIP_VERIFY -Force";
-      run('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
-        env: { ...process.env, LC_ZIP_FILE: archivePath, LC_ZIP_VERIFY: verificationDir }
-      });
-      const requiredPath = path.join(verificationDir, expectedFolder, requiredFile);
-      if (!fs.existsSync(requiredPath)) throw new Error(`Archive verification failed: ${requiredFile} missing.`);
-    } finally { fs.rmSync(verificationDir, { recursive: true, force: true }); }
-  } else run('unzip', ['-tq', archivePath]);
-}
-
-function copyCommonFiles(packageDir, { includeFullUi = true } = {}) {
-  const names = includeFullUi
-    ? ['src', 'icons', 'rules', 'README.md', 'CHANGELOG.md', 'docs']
-    : ['src/protection/webrequest-rule-matcher.js', 'src/protection/popup-policy.js', 'src/protection/popup-targets.js', 'src/protection/download-manager.js', 'icons', 'rules', 'src/background/opera-network-page.html', 'src/background/opera-mv2-network.js', 'src/ui/opera-protection-popup.html', 'src/ui/opera-protection-popup.js', 'src/ui/downloads.html', 'src/ui/downloads-page.js', 'src/ui/downloads-manager.js', 'src/ui/ui.css', 'docs'];
-  for (const name of names) {
-    const source = path.join(root, name);
-    if (!fs.existsSync(source)) continue;
-    const destination = path.join(packageDir, name);
-    fs.mkdirSync(path.dirname(destination), { recursive: true });
-    fs.cpSync(source, destination, { recursive: true });
-  }
-}
-
-function transformSafariRules(packageDir) {
-  const report = { source: {}, emitted: {}, droppedRuleIds: {} };
-  for (const file of ['ads-and-trackers.json', 'cryptominers.json']) {
-    const sourcePath = path.join(packageDir, 'rules', file);
-    const sourceRules = JSON.parse(fs.readFileSync(sourcePath, 'utf8'));
-    const accepted = [];
-    const dropped = [];
-    for (const rule of sourceRules) {
-      const adapted = adaptDnrRuleForTarget(rule, 'safari');
-      if (adapted) accepted.push(adapted); else dropped.push(rule.id);
+function assertUniqueRuleIds(name, rules) {
+  if (!Array.isArray(rules)) throw new Error(name + ' ruleset must be a JSON array.');
+  const ids = new Set();
+  for (const rule of rules) {
+    if (!Number.isInteger(rule?.id) || rule.id < 1 || ids.has(rule.id)) throw new Error(name + ' contains invalid or duplicate rule IDs.');
+    ids.add(rule.id);
+    if (!Number.isInteger(rule.priority) || rule.priority < 1) throw new Error(name + ' contains an invalid priority.');
+    if (!['block','allow'].includes(rule.action?.type)) throw new Error(name + ' contains an unsupported action.');
+    const condition = rule.condition;
+    if (!condition || typeof condition.urlFilter !== 'string' || !condition.urlFilter
+      || condition.urlFilter.length > 2_000 || condition.regexFilter !== undefined) {
+      throw new Error(name + ' contains an invalid URL condition.');
     }
-    fs.writeFileSync(sourcePath, `${JSON.stringify(accepted, null, 2)}\n`);
-    report.source[file] = sourceRules.length;
-    report.emitted[file] = accepted.length;
-    report.droppedRuleIds[file] = dropped;
   }
-  fs.writeFileSync(path.join(packageDir, 'docs', 'SAFARI-RULE-COMPILATION.json'), `${JSON.stringify(report, null, 2)}\n`);
-  return report;
 }
 
-function makeManifest(target) {
-  const manifest = structuredClone(baseManifest);
-  if (target.family === 'safari') {
-    manifest.optional_permissions = manifest.optional_permissions.filter((permission) => !['downloads', 'webRequest'].includes(permission));
+async function assertPackage(directory) {
+  const manifest = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'));
+  if (manifest.manifest_version !== 3 || manifest.name !== 'LocalCache Ad Blocker' || manifest.version !== '2.0.0') {
+    throw new Error('Unexpected product identity or manifest version.');
   }
-  if (target.family === 'chromium') {
-    delete manifest.browser_specific_settings;
-    return manifest;
+  if (manifest.minimum_chrome_version !== '121') throw new Error('Unexpected Chrome minimum version.');
+  const permissions = [...(manifest.permissions || [])].sort();
+  if (JSON.stringify(permissions) !== JSON.stringify(['declarativeNetRequest','storage'].sort())) {
+    throw new Error('Unexpected permissions: ' + permissions.join(', '));
   }
-  delete manifest.minimum_chrome_version;
-  if (target.family === 'firefox') {
-    manifest.background = {
-      scripts: ['src/background/service-worker.js'],
-      service_worker: 'src/background/service-worker.js',
-      type: 'module'
-    };
-    manifest.browser_specific_settings = { gecko: { strict_min_version: '121.0' } };
-    return manifest;
+  if (manifest.optional_permissions || manifest.optional_host_permissions) throw new Error('Optional permission prompts are not part of this product.');
+  const hosts = [...(manifest.host_permissions || [])].sort();
+  if (JSON.stringify(hosts) !== JSON.stringify(['http://*/*','https://*/*'].sort())) throw new Error('Unexpected host permission scope.');
+  if (manifest.background?.service_worker !== 'src/adblocker/background.js' || manifest.background?.scripts) {
+    throw new Error('Chrome MV3 service worker declaration is invalid.');
   }
-  if (target.family === 'firefox-android') {
-    manifest.background = { scripts: ['src/background/service-worker.js'], type: 'module' };
-    // Android DNR/extension API floors are not asserted here; this remains an experimental candidate.
-    return manifest;
+  if (manifest.action?.default_popup !== 'src/adblocker/ui/popup.html' || manifest.options_ui?.page !== 'src/adblocker/ui/dashboard.html') {
+    throw new Error('Popup or dashboard path is incorrect.');
   }
-  if (target.family === 'safari') {
-    manifest.background = {
-      scripts: ['src/background/service-worker.js'],
-      service_worker: 'src/background/service-worker.js',
-      preferred_environment: ['service_worker'],
-      type: 'module'
-    };
-    return manifest;
-  }
-  throw new Error(`No MV3 manifest strategy for ${target.family}`);
-}
+  if (manifest.content_scripts?.length !== 1
+    || JSON.stringify(manifest.content_scripts[0].js) !== JSON.stringify(['filters/cosmetic-filters.js','src/adblocker/content/cosmetic.js'])
+    || manifest.content_scripts[0].run_at !== 'document_start') throw new Error('Cosmetic content-script order or timing is invalid.');
+  if (manifest.web_accessible_resources?.length) throw new Error('The cosmetic catalogue must not be web-accessible.');
 
-function makeOperaManifest() {
+  const resources = manifest.declarative_net_request?.rule_resources || [];
+  if (JSON.stringify(resources.map((entry) => entry.id).sort()) !== JSON.stringify(['easylist_network','easyprivacy_network'].sort())) {
+    throw new Error('The package must contain only EasyList and EasyPrivacy static rulesets.');
+  }
+  for (const resource of resources) if (resource.enabled !== true) throw new Error('Both selected filter lists must be enabled by default.');
+
+  const easylist = JSON.parse(await readFile(join(directory, 'rules/easylist-network.json'), 'utf8'));
+  const easyprivacy = JSON.parse(await readFile(join(directory, 'rules/easyprivacy-network.json'), 'utf8'));
+  assertUniqueRuleIds('EasyList', easylist);
+  assertUniqueRuleIds('EasyPrivacy', easyprivacy);
+  if (easylist.length + easyprivacy.length > 30_000) throw new Error('Static network rules exceed Chrome guaranteed minimum quota.');
+
+  const script = await readFile(join(directory, 'filters/cosmetic-filters.js'), 'utf8');
+  const prefix = 'globalThis.__LOCALCACHE_COSMETIC_FILTERS__ = ';
+  if (!script.startsWith(prefix)) throw new Error('Cosmetic catalogue script has an unexpected wrapper.');
+  const catalog = JSON.parse(script.slice(prefix.length).trim().replace(/;\s*$/, ''));
+  if (!Array.isArray(catalog.generic) || !catalog.domainSelectors || !catalog.domainExclusions) {
+    throw new Error('Cosmetic filter catalogue is invalid.');
+  }
+
+  const metadata = JSON.parse(await readFile(join(directory, 'filters/metadata.json'), 'utf8'));
+  if (metadata.upstream?.commit !== 'f284933807ba8e9891ad4f7fe83f92f85b92aba3') throw new Error('Unexpected upstream filter-list revision.');
+  if (metadata.network?.easylist?.compiledRules !== easylist.length || metadata.network?.easyprivacy?.compiledRules !== easyprivacy.length) {
+    throw new Error('Filter metadata does not match the compiled rule files.');
+  }
+  if (!metadata.limitations?.some((item) => item.includes('Procedural cosmetic filters'))) {
+    throw new Error('Unsupported filter syntax must be disclosed in generated metadata.');
+  }
+
+  for (const path of REQUIRED) await readFile(join(directory, path));
+  for (const icon of ['icons/icon16.png','icons/icon48.png','icons/icon128.png']) await readFile(join(directory, icon));
   return {
-    manifest_version: 2,
-    name: 'LocalCache Next — Opera Browser QA',
-    short_name: 'LocalCache',
-    version,
-    description: 'Opt-in network and user-configured popup protection for Opera desktop. Local browser-acceptance package; network rules use all-websites scope.',
-    background: { page: 'src/background/opera-network-page.html', persistent: true },
-    browser_action: {
-      default_title: 'LocalCache protection',
-      default_popup: 'src/ui/opera-protection-popup.html',
-      default_icon: { '16': 'icons/icon16.png', '48': 'icons/icon48.png', '128': 'icons/icon128.png' }
-    },
-    permissions: ['storage'],
-    optional_permissions: ['webRequest', 'webRequestBlocking', 'webNavigation', 'downloads', 'alarms', 'http://*/*', 'https://*/*'],
-    icons: { '16': 'icons/icon16.png', '48': 'icons/icon48.png', '128': 'icons/icon128.png' }
+    version:manifest.version,minimumChromeVersion:manifest.minimum_chrome_version,
+    permissions,hostPermissions:hosts,easylistRules:easylist.length,easyprivacyRules:easyprivacy.length,
+    totalNetworkRules:easylist.length+easyprivacy.length,
+    cosmeticRules:catalog.stats?.enforced??0,genericSelectors:catalog.generic.length,
+    cosmeticSiteDomains:Object.keys(catalog.domainSelectors).length,
+    upstreamCommit:metadata.upstream.commit,upstreamSourceFiles:metadata.upstream.sourceFiles?.length??0
   };
 }
 
-function validateTargetPackage(packageDir, target) {
-  const manifestPath = path.join(packageDir, 'manifest.json');
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  if (target.family === 'opera-mv2') {
-    if (manifest.manifest_version !== 2 || manifest.background?.page !== 'src/background/opera-network-page.html') {
-      throw new Error(`${target.id} must be a standalone Opera MV2 background-page package.`);
-    }
-    if (manifest.declarative_net_request || !manifest.optional_permissions?.includes('webRequestBlocking')
-      || !manifest.optional_permissions?.includes('webRequest') || !manifest.optional_permissions?.includes('downloads')
-      || !manifest.optional_permissions?.includes('alarms')) {
-      throw new Error(`${target.id} must use the separately permissioned Opera webRequest adapter, not DNR.`);
-    }
-    if (!fs.existsSync(path.join(packageDir, manifest.background.page))) throw new Error(`${target.id} background page is missing.`);
-    return;
+async function main() {
+  run(process.execPath,[join(ROOT,'tools/compile-filters.mjs')],{cwd:ROOT});
+  await rm(DIST,{recursive:true,force:true});
+  await mkdir(PACKAGE,{recursive:true});
+  for (const relative of [
+    'manifest.json','LICENSE','README.md','THIRD-PARTY-NOTICES.md',
+    'src/adblocker','rules','filters','icons','third_party/easylist'
+  ]) {
+    await cp(join(ROOT,relative),join(PACKAGE,relative),{recursive:true});
   }
-  if (manifest.manifest_version !== 3 || !manifest.declarative_net_request?.rule_resources?.length) {
-    throw new Error(`${target.id} must contain a Manifest V3 DNR package.`);
-  }
-  if (target.family === 'safari' && (manifest.optional_permissions?.includes('downloads') || manifest.optional_permissions?.includes('webRequest'))) throw new Error('Safari packages must not request unverified Downloads or webRequest APIs.');
-  if (target.family !== 'safari' && !manifest.optional_permissions?.includes('downloads')) throw new Error(`${target.id} must declare the optional Downloads API permission.`);
-  if (target.family !== 'safari' && !manifest.optional_permissions?.includes('webRequest')) throw new Error(`${target.id} must declare optional webRequest for exact-click download correlation.`);
-  if (target.family === 'firefox' && (!manifest.background.scripts?.length || !manifest.background.service_worker)) {
-    throw new Error('Firefox Desktop requires the documented scripts/service_worker compatibility declaration.');
-  }
-  if (target.family === 'firefox-android' && (!manifest.background.scripts?.length || manifest.background.service_worker)) {
-    throw new Error('Firefox Android candidate must use the event-page background without a service-worker entry.');
-  }
-  for (const resource of manifest.declarative_net_request.rule_resources) {
-    const rules = JSON.parse(fs.readFileSync(path.join(packageDir, resource.path), 'utf8'));
-    if (rules.some((rule) => !Number.isInteger(rule.id) || !rule.condition || !rule.action)) {
-      throw new Error(`${target.id} has an invalid compiled DNR ruleset: ${resource.path}`);
-    }
-    if (target.family === 'safari' && rules.some((rule) => ['requestDomains', 'initiatorDomains', 'excludedRequestDomains', 'excludedInitiatorDomains', 'topDomains', 'excludedTopDomains'].some((key) => key in rule.condition))) {
-      throw new Error(`Safari ruleset ${resource.path} contains a condition not in Apple's documented stable RuleCondition subset.`);
-    }
-    if (target.family === 'firefox' || target.family === 'firefox-android') {
-      if (rules.some((rule) => 'topDomains' in rule.condition || 'excludedTopDomains' in rule.condition)) {
-        throw new Error(`${target.id} must not receive Chrome-specific topDomains conditions.`);
-      }
-    }
-  }
-}
-
-function writeTargetPackage(target) {
-  const folderName = `LocalCache-Next-${version}-${target.id}`;
-  const packageDir = path.join(dist, folderName);
-  fs.mkdirSync(packageDir, { recursive: true });
-  if (target.family === 'opera-mv2') {
-    copyCommonFiles(packageDir);
-    fs.writeFileSync(path.join(packageDir, 'manifest.json'), `${JSON.stringify(makeOperaManifest(), null, 2)}\n`);
-    fs.writeFileSync(path.join(packageDir, 'TARGET-STATUS.md'), [
-      `# ${target.title}`,
-      '',
-      '**Status:** Local browser-acceptance package; runtime verification is still required.',
-      '',
-      '- Uses the Opera-documented Manifest V2 `webRequest` / `webRequestBlocking` path, requested only after an explicit popup action.',
-      '- Network blocking needs webRequest/webRequestBlocking plus HTTP/HTTPS host access; popup blocking separately requests webNavigation. Network rules intentionally use all-websites scope.',
-      '- Starter ad/tracker and cryptominer controls are opt-in and disabled by default.',
-      '- Third-party-only rules are intentionally skipped until a public-suffix-aware first-party classifier is integrated; this avoids approximating DNR `domainType` with unsafe hostname inequality.',
-      '- Popup protection supports explicit blocked/allowed destination domains in Off/Observe/Enforce modes. Unknown destinations are not closed; exact-click duplicate detection is not included in the reduced Opera adapter.',
-      '- If webNavigation.onCommitted is exposed, final popup URLs are rechecked after about:blank; otherwise only the initial target URL can be checked.',
-      '- Opera says existing MV2 extensions remain usable for now, but new Opera Add-ons store uploads are MV3-only; this package is for local developer testing/sideloading.',
-      '- Download engine uses Opera’s optional Downloads, webRequest and alarms APIs with runtime checks. Exact-click interception is opt-in, the native download remains untouched unless it is confirmed paused, and segmented transfers require strict range/ETag checks. Opera and Opera GX must be tested independently.',
-      '- Opera and Opera GX must be tested independently.'
-    ].join('\n') + '\n');
+  await mkdir(join(PACKAGE,'docs'),{recursive:true});
+  await cp(join(ROOT,'docs/PRIVACY.md'),join(PACKAGE,'docs/PRIVACY.md'));
+  const summary=await assertPackage(PACKAGE);
+  const archive=join(DIST,'LocalCache-AdBlocker-Chrome.zip');
+  if (process.platform==='win32') {
+    const p=PACKAGE.replace(/'/g,"''"),a=archive.replace(/'/g,"''");
+    run('powershell.exe',['-NoProfile','-NonInteractive','-Command',"Compress-Archive -Path '"+p+"\\*' -DestinationPath '"+a+"' -Force"]);
+    run('powershell.exe',['-NoProfile','-NonInteractive','-Command',"Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead('"+a+"'); if($z.Entries.Count -lt 20){throw 'Archive is incomplete'}; $z.Dispose()"]);
   } else {
-    copyCommonFiles(packageDir);
-    const manifest = makeManifest(target);
-    fs.writeFileSync(path.join(packageDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-    fs.writeFileSync(path.join(packageDir, 'src/platform/build-target.js'), `// Generated for ${target.title}.\nexport const BUILD_TARGET = '${target.family === 'safari' ? 'safari' : target.family === 'firefox' || target.family === 'firefox-android' ? 'firefox' : 'chromium'}';\n`);
-    if (target.family === 'safari') transformSafariRules(packageDir);
-    fs.writeFileSync(path.join(packageDir, 'TARGET-STATUS.md'), [
-      `# ${target.title}`,
-      '',
-      `**Package target:** ${target.status}. Static package validation passed; real-browser runtime verification remains outstanding.`,
-      '',
-      '- Popup enforcement uses optional webNavigation and tabs.remove where exposed. The dashboard reports if final-commit rechecking is unavailable; no universal pre-display blocking is claimed.',
-      target.family === 'safari'
-        ? '- Safari does not receive the optional Downloads permission because Safari WebExtensions do not expose a verified browser.downloads API; its manager view reports native API unavailability. Use Safari’s built-in downloads UI.\n- Safari DNR rules are precompiled to the documented Safari condition subset. Rules depending on unsupported/unlisted initiator or top-frame domain conditions are omitted. Selected-site network scope is deliberately unavailable; choose All websites to activate the adapted rules. This folder is WebExtension input for an Apple Xcode Safari Web Extension target, not a directly installable Safari app.'
-        : target.family === 'firefox-android'
-          ? '- Android candidate uses the Firefox event-page background script and DNR. Android Downloads API exposure and installation are feature-detected but unverified; do not infer desktop compatibility. Advanced download interception is experimental until the Android Downloads, webRequest and file-saving APIs are runtime-tested.'
-          : target.family === 'firefox'
-            ? '- Firefox desktop uses MV3 background scripts/event-page semantics with a service-worker key retained for Chromium compatibility. DNR rules run in all-websites mode only; no Chrome topDomains condition is sent. Save-to-file may use a bounded Blob path if the File System Access API is not available.'
-            : '- Download engine v0.18 adds a persistent encrypted LocalCache queue, optional exact-click correlation with redirects, URL refresh and guarded segmented range transfers. Every browser still requires individual live tests. Native browser download is the fallback.\n- LocalCache requests Downloads, alarms, webRequest and broad website access only when the user enables the relevant feature. Manual queue jobs request a per-origin host permission only after an explicit add action.\n- Chromium-family package uses a runtime probe for both topDomains and excludedTopDomains. Selected-site network enforcement is enabled only if the target browser preserves both conditions in a dynamic rule read-back.'
-    ].join('\n') + '\n');
+    run('zip',['-qr',archive,'.'],{cwd:PACKAGE});
+    run('unzip',['-tq',archive]);
   }
-  validateTargetPackage(packageDir, target);
-  const archivePath = path.join(dist, `${folderName}.zip`);
-  createArchive(packageDir, archivePath);
-  verifyArchive(archivePath, folderName, 'manifest.json');
-  console.log(`Built and verified ${archivePath}`);
+  const bytes=await readFile(archive),hash=sha256(bytes);
+  const report={
+    createdAt:new Date().toISOString(),package:'LocalCache Ad Blocker — Chrome MV3',
+    summary,archive:'LocalCache-AdBlocker-Chrome.zip',sha256:hash,
+    validation:['Chrome MV3 manifest and service-worker declaration','exact permission and host-permission allowlist',
+      'packaged static DNR rule JSON and unique IDs','cosmetic catalogue syntax and source revision',
+      'source and licence files included in package','archive integrity'],
+    runtimeBrowserTesting:'Not performed by this build script; manual Chrome acceptance is still required.'
+  };
+  await writeFile(join(DIST,'BUILD-REPORT.json'),JSON.stringify(report,null,2)+'\n');
+  await writeFile(join(DIST,'SHA256SUMS.txt'),hash+'  LocalCache-AdBlocker-Chrome.zip\n');
+  console.log('Chrome package created: '+archive);
+  console.log('SHA-256: '+hash);
 }
-
-for (const target of TARGETS) writeTargetPackage(target);
-
-const sourceDir = path.join(dist, `LocalCache-Next-${version}-Source`);
-fs.mkdirSync(sourceDir, { recursive: true });
-for (const name of ['manifest.json', 'package.json', 'src', 'icons', 'rules', 'tests', 'tools', 'docs', 'README.md', 'CHANGELOG.md']) {
-  const source = path.join(root, name);
-  if (!fs.existsSync(source)) continue;
-  if (name === 'tools') {
-    fs.cpSync(source, path.join(sourceDir, name), {
-      recursive: true,
-      filter: (entry) => {
-        const relative = path.relative(source, entry).split(path.sep);
-        return !relative.includes('node_modules')
-          && !(relative.includes('filter-benchmark') && relative.includes('results'));
-      }
-    });
-  } else fs.cpSync(source, path.join(sourceDir, name), { recursive: true });
-}
-const sourceZipPath = path.join(dist, `LocalCache-Next-${version}-Source.zip`);
-createArchive(sourceDir, sourceZipPath);
-verifyArchive(sourceZipPath, path.basename(sourceDir), 'package.json');
-console.log(`Built and verified ${sourceZipPath}`);
+main().catch((error)=>{console.error(error);process.exitCode=1;});

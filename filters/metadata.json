@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "project": "EasyList / EasyPrivacy",
+    "repository": "https://github.com/easylist/easylist",
+    "homepage": "https://easylist.to/",
+    "attribution": "The EasyList authors (https://easylist.to/)",
+    "maintainers": [
+      "Fanboy (Ryan Brown)",
+      "MonztA",
+      "Khrin",
+      "Yuki2718",
+      "the wider contributor community"
+    ],
+    "license": "Dual-licensed under GPL-3.0-or-later or CC BY-SA 3.0-or-later; redistributed under GPL-3.0-or-later option.",
+    "commit": "f284933807ba8e9891ad4f7fe83f92f85b92aba3",
+    "sourceFiles": [
+      "easylist/easylist_general_block.txt",
+      "easylist/easylist_specific_block.txt",
+      "easylist/easylist_general_block_popup.txt",
+      "easylist/easylist_specific_block_popup.txt",
+      "easyprivacy/easyprivacy_general.txt",
+      "easyprivacy/easyprivacy_specific.txt"
+    ]
+  },
+  "network": {
+    "easylist": {
+      "parsedEntries": 2042,
+      "compiledRules": 1906,
+      "skippedEntries": 136,
+      "regex": 5,
+      "unsupported": 128,
+      "invalid": 3,
+      "badfilter": 0,
+      "duplicates": 0
+    },
+    "easyprivacy": {
+      "parsedEntries": 5864,
+      "compiledRules": 5852,
+      "skippedEntries": 9,
+      "regex": 6,
+      "unsupported": 1,
+      "invalid": 2,
+      "badfilter": 0,
+      "duplicates": 3
+    },
+    "totalCompiledRules": 7758
+  },
+  "cosmetics": {
+    "enforcedRules": 22639,
+    "genericSelectors": 13625,
+    "siteSpecificDomains": 6596,
+    "skippedAdvanced": 20,
+    "invalidSelectors": 197,
+    "invalidLines": 332,
+    "sourceFiles": [
+      "easylist/easylist_general_hide.txt",
+      "easylist/easylist_specific_hide.txt",
+      "easylist/easylist_allowlist_general_hide.txt"
+    ]
+  },
+  "limitations": [
+    "Network filters are compiled to Chromium Declarative Net Request rules; unsupported ABP options and regular-expression filters are skipped and counted in this report.",
+    "Standard CSS element-hiding selectors are packaged as a content script and applied locally at document start.",
+    "Procedural cosmetic filters, scriptlets, HTML filtering, CSS-style modifiers, redirects and advanced modifiers are not enforced.",
+    "The EasyList ad-server domain list and external subscriptions are intentionally not bundled in this store-focused build.",
+    "This is a selected EasyList/EasyPrivacy source subset, not a claim of full upstream filter compatibility."
+  ]
+}

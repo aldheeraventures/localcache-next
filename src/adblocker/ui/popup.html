@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LocalCache Ad Blocker</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body class="popup">
+  <main class="popup-shell">
+    <header class="brand-row">
+      <img src="../../../icons/icon48.png" width="36" height="36" alt="">
+      <div><h1>LocalCache</h1><p>Ad Blocker</p></div>
+      <span id="status-pill" class="status-pill" role="status">Loading</span>
+    </header>
+    <section class="protection-card">
+      <div>
+        <span class="eyebrow">PROTECTION</span>
+        <h2 id="protection-title">Protection is on</h2>
+        <p id="protection-description">Packaged filter lists are active.</p>
+      </div>
+      <label class="switch" aria-label="Toggle ad blocking">
+        <input id="global-toggle" type="checkbox" checked>
+        <span class="switch-track"></span>
+      </label>
+    </section>
+    <section class="site-card">
+      <div class="section-heading">
+        <div><span class="eyebrow">CURRENT WEBSITE</span><h2 id="current-domain">Checking website…</h2></div>
+        <span id="site-status" class="site-status">—</span>
+      </div>
+      <p id="site-description" class="muted">Protection applies automatically on supported websites.</p>
+      <button id="site-toggle" class="button button-secondary" disabled>Allow this website</button>
+    </section>
+    <section class="filter-summary">
+      <div class="section-heading"><h2>Active filter lists</h2><a id="open-dashboard" href="#">Manage</a></div>
+      <div class="filter-row"><span><span class="dot dot-ad"></span> EasyList · Ads</span><strong id="easylist-count">—</strong></div>
+      <div class="filter-row"><span><span class="dot dot-privacy"></span> EasyPrivacy · Trackers</span><strong id="easyprivacy-count">—</strong></div>
+      <p class="fine-print">Counts are packaged network rules, not estimated ads-blocked totals.</p>
+    </section>
+    <footer><span>Private by design</span><span>No account · No telemetry</span></footer>
+    <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
