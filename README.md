@@ -1,36 +1,68 @@
-# LocalCache Next
+# LocalCache Ad Blocker
 
-LocalCache Next is a local-first browser extension built to help make everyday browsing cleaner, safer and more manageable.
+LocalCache Ad Blocker is a local-first Chrome extension focused only on blocking intrusive advertisements and common tracking requests.
 
-## Features
+Protection is enabled by default. The store-targeted build bundles selected EasyList and EasyPrivacy filter data, applies supported CSS element hiding, and provides a global switch, separate list switches, and a per-site allowlist.
 
-- Network protection against advertising, tracking and cryptominer-related requests.
-- Popup protection with site-specific allow and block controls.
-- Local learning and encrypted local data storage.
-- Download management with queue recovery and file-integrity checks.
-- Browser-specific builds designed around each browser's available extension APIs.
+## Included
 
-Browser capabilities and installation steps vary by browser and platform. Use the package intended for your browser and review its permission prompts before installing.
+- Network blocking through Chrome Manifest V3 declarativeNetRequest static rules.
+- Supported standard CSS element hiding at document start.
+- Packaged EasyList and EasyPrivacy sources; no runtime filter downloads.
+- Global pause/resume, independent list controls, and per-site allowlisting.
+- Browser-local settings only.
 
-## Build from source
+## Deliberately excluded
 
-Requirements: Node.js 20 or newer.
+No filter-store subscriptions, user-entered filter URLs, remote filter updater, analytics, account, cloud sync, telemetry, browser-history uploads, download manager, performance dashboard, website health/repair, learning, custom CSS editor, response cache, or Android app.
+
+This first Chrome build does not claim procedural cosmetics, scriptlets, HTML filtering, regular-expression filters, popup/popunder closing, redirects, header modification, or complete ABP modifier compatibility. Unsupported entries are reported by the compiler and are not represented as working features.
+
+The dashboard reports packaged rule counts, not a fabricated number of ads blocked. Chrome production DNR does not expose ordinary store builds to the debugging-only matched-rule counter.
+
+## Project layout
+
+- manifest.json — Chrome MV3 store manifest.
+- src/adblocker/ — background, cosmetic content script, popup and dashboard.
+- src/adblocker/engine/ — parser, DNR compiler and cosmetic compiler.
+- third_party/easylist/ — pinned upstream filter text and provenance.
+- rules/ — compiled static network rulesets.
+- filters/ — compiled cosmetic script and compatibility metadata.
+- tools/compile-filters.mjs — regenerate filter assets from checked-in sources.
+- tools/build.mjs — validate and package the Chrome extension.
+- tests/ — parser/compiler and manifest/runtime-contract tests.
+- docs/ — privacy, attribution, support, test and store-listing notes.
+
+## Build locally
+
+Requires Node.js 20+. There are no runtime npm dependencies.
 
 ```sh
-git clone https://github.com/aldheeraventures/localcache-next.git
-cd localcache-next
-npm run verify
+npm test
+npm run compile:filters
 npm run build
+# or
+npm run verify
 ```
 
-Generated browser packages are written under `dist/`. Load the appropriate unpacked package using your browser's extension developer mode.
+The build produces dist/LocalCache-AdBlocker-Chrome/ and dist/LocalCache-AdBlocker-Chrome.zip, plus a build report and SHA-256 file. A successful build does not certify browser runtime behavior; complete docs/TEST-MATRIX.md.
 
-## Contributing
+The checked-in filter data is pinned to one upstream EasyList repository revision. It is not downloaded while browsing. Filter changes must be deliberately reviewed, recompiled, and shipped in a new extension package.
 
-Improvements are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and submit proposed changes to this repository.
+## Permissions
 
-## License
+- declarativeNetRequest: enforces packaged network block/allow rules in the browser.
+- storage: stores the global toggle, two list toggles and allowlist locally.
+- http://*/* and https://*/* host access: runs the cosmetic content script at page start and allows the popup to identify the current site for its allowlist control. This scope is necessary for automatic cosmetic filtering and is disclosed in the privacy policy and store listing.
 
-LocalCache Next is licensed under the [GNU General Public License v3.0 or later](LICENSE) (GPL-3.0-or-later). You are free to use, study, modify and share the software under its terms. See the [licensing guide](docs/LICENSING.md).
+No optional permissions or post-install permission opt-ins are included.
 
-The license does not grant rights to use the project's name or logos to imply official endorsement.
+## Third-party filter credits
+
+Selected sources come from [easylist/easylist](https://github.com/easylist/easylist), pinned at commit f284933807ba8e9891ad4f7fe83f92f85b92aba3. Project homepage: [easylist.to](https://easylist.to/).
+
+Maintainer credits published by the upstream project include Fanboy (Ryan Brown), MonztA, Khrin, Yuki2718 and the wider contributor community. The upstream filter repository is dual-licensed under GPL-3.0-or-later or CC BY-SA 3.0-or-later; this project chooses the GPL-3.0-or-later option for the selected data. Required attribution and provenance are preserved in THIRD-PARTY-NOTICES.md and docs/FILTER-SOURCES.md.
+
+## Release state
+
+This branch is an unreleased store-preparation candidate. It has not been submitted to or approved by the Chrome Web Store. Store submission, listing screenshots, publisher declarations and real-Chrome acceptance are still required. No tag or release is created by this branch.

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LocalCache Ad Blocker — Dashboard</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body class="dashboard">
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand-row brand-link" href="#overview">
+        <img src="../../../icons/icon48.png" width="38" height="38" alt="">
+        <div><strong>LocalCache</strong><span>Ad Blocker</span></div>
+      </a>
+      <nav aria-label="Main navigation">
+        <button class="nav-item is-active" data-view="overview"><span>◈</span> Overview</button>
+        <button class="nav-item" data-view="filters"><span>▤</span> Filter lists</button>
+        <button class="nav-item" data-view="allowlist"><span>⊘</span> Allowlist</button>
+        <button class="nav-item" data-view="about"><span>ⓘ</span> About & credits</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <span class="privacy-indicator"><i></i> Local protection</span>
+        <small>Version 2.0.0</small>
+      </div>
+    </aside>
+    <main class="main-content">
+      <header class="page-header">
+        <div><span class="eyebrow">LOCALCACHE AD BLOCKER</span><h1 id="page-title">Overview</h1></div>
+        <span id="header-status" class="status-pill">Loading</span>
+      </header>
+
+      <section class="view is-visible" id="view-overview">
+        <div class="hero-card">
+          <div class="hero-copy">
+            <span class="eyebrow">BROWSER PROTECTION</span>
+            <h2 id="overview-title">Your browser is protected</h2>
+            <p id="overview-description">Ads and tracking requests are filtered locally using packaged community filter lists.</p>
+          </div>
+          <label class="switch switch-large" aria-label="Toggle protection">
+            <input id="overview-toggle" type="checkbox" checked>
+            <span class="switch-track"></span>
+          </label>
+        </div>
+        <div class="stats-grid">
+          <article class="stat-card"><span class="eyebrow">EASYLIST NETWORK RULES</span><strong id="stat-ads">—</strong><small>Ad and nuisance request rules</small></article>
+          <article class="stat-card"><span class="eyebrow">EASYPRIVACY NETWORK RULES</span><strong id="stat-trackers">—</strong><small>Tracker and analytics request rules</small></article>
+          <article class="stat-card"><span class="eyebrow">COSMETIC FILTERS</span><strong id="stat-cosmetics">—</strong><small>Element-hiding selectors packaged</small></article>
+        </div>
+        <article class="panel current-site-panel">
+          <div class="panel-heading"><div><span class="eyebrow">CURRENT WEBSITE</span><h2 id="current-domain">No website selected</h2></div><span id="current-site-status" class="site-status">—</span></div>
+          <p id="current-site-description" class="muted">Open the dashboard from a website to manage its protection.</p>
+          <button id="current-site-toggle" class="button button-secondary" disabled>Allow this website</button>
+        </article>
+        <p class="note">Network rules are enforced by the browser's declarative request engine. Chrome's production extension API does not expose per-extension matched-rule totals to store builds, so this dashboard reports the real packaged rule counts rather than inventing an "ads blocked" counter.</p>
+      </section>
+
+      <section class="view" id="view-filters">
+        <p class="intro">These filter lists are included in the extension package. They work immediately after installation and do not download code or rules from third-party servers while you browse.</p>
+        <article class="panel filter-list-card">
+          <div class="list-icon icon-ad">A</div><div class="list-copy"><h2>EasyList</h2><p>Blocks common advertisements, ad servers, banners, and supported page elements.</p><a href="https://easylist.to/" target="_blank" rel="noopener noreferrer">easylist.to</a></div>
+          <label class="switch"><input id="easylist-toggle" type="checkbox" checked><span class="switch-track"></span></label>
+          <div class="list-count" id="easylist-detail-count">— network rules</div>
+        </article>
+        <article class="panel filter-list-card">
+          <div class="list-icon icon-privacy">P</div><div class="list-copy"><h2>EasyPrivacy</h2><p>Blocks supported analytics, tracking pixels, telemetry, and third-party tracking requests.</p><a href="https://easylist.to/" target="_blank" rel="noopener noreferrer">easylist.to</a></div>
+          <label class="switch"><input id="easyprivacy-toggle" type="checkbox" checked><span class="switch-track"></span></label>
+          <div class="list-count" id="easyprivacy-detail-count">— network rules</div>
+        </article>
+        <p class="note">Filter updates are reviewed and packaged with a LocalCache extension update. No filter-source subscription, external updater, or post-install permission opt-in is used.</p>
+        <p id="filter-feedback" class="feedback" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="view" id="view-allowlist">
+        <p class="intro">Allowlisted websites are excluded from both network blocking and cosmetic element hiding. Add only sites where you need protection disabled.</p>
+        <article class="panel add-site-panel">
+          <div><span class="eyebrow">ADD A WEBSITE</span><h2>Allow a website</h2></div>
+          <div class="add-site-controls"><input id="domain-input" type="text" inputmode="url" autocomplete="off" placeholder="example.com" aria-label="Website domain"><button id="add-domain" class="button button-primary">Add website</button></div>
+          <button id="allow-current-site" class="text-button" disabled>Allow the current website</button>
+        </article>
+        <article class="panel">
+          <div class="panel-heading"><div><span class="eyebrow">EXCEPTIONS</span><h2>Allowed websites</h2></div><span id="allowlist-count" class="count-pill">0</span></div>
+          <div id="allowlist-items" class="allowlist-items"></div>
+          <p id="allowlist-empty" class="empty-state">No websites are allowlisted. Protection is active on all supported websites.</p>
+        </article>
+        <p id="allowlist-feedback" class="feedback" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="view" id="view-about">
+        <article class="panel about-panel">
+          <span class="eyebrow">ABOUT THIS EXTENSION</span>
+          <h2>Ad blocking, without the extras.</h2>
+          <p>LocalCache Ad Blocker is a local-first browser extension focused on blocking advertisements and tracking requests. It has no account, cloud sync, analytics, downloads manager, website repair system, or learning service.</p>
+          <div class="about-grid"><div><span class="eyebrow">VERSION</span><strong>2.0.0</strong></div><div><span class="eyebrow">DATA STORAGE</span><strong>Browser-local only</strong></div><div><span class="eyebrow">TELEMETRY</span><strong>None</strong></div></div>
+        </article>
+        <article class="panel credits-panel">
+          <span class="eyebrow">COMMUNITY FILTER CONTRIBUTORS</span>
+          <h2>Built on open filter-list work</h2>
+          <p><strong>EasyList and EasyPrivacy</strong> are maintained by Fanboy (Ryan Brown), MonztA, Khrin, Yuki2718, and a wider contributor community.</p>
+          <p>We include selected upstream filter files in this repository, with the original project and maintainer credits preserved. The lists are dual-licensed under GPL-3.0-or-later or CC BY-SA 3.0-or-later; LocalCache redistributes these copies under the GPL-3.0-or-later option.</p>
+          <div class="credit-links"><a href="https://easylist.to/" target="_blank" rel="noopener noreferrer">EasyList homepage</a><a href="https://github.com/easylist/easylist" target="_blank" rel="noopener noreferrer">Upstream GitHub repository</a><a href="https://easylist.to/pages/licence.html" target="_blank" rel="noopener noreferrer">Filter-list license</a></div>
+        </article>
+        <article class="panel">
+          <span class="eyebrow">PRIVACY</span><h2>What stays on your device</h2>
+          <p>The extension stores only your protection toggle, filter-list toggles, and website allowlist in browser-local storage. It does not collect or transmit browsing history, page content, account information, or blocking statistics.</p>
+          <a href="https://github.com/aldheeraventures/localcache-next/blob/feature/adblocker-store-ready/docs/PRIVACY.md" target="_blank" rel="noopener noreferrer">Read the privacy disclosure</a>
+        </article>
+      </section>
+      <footer class="main-footer"><span>LocalCache Ad Blocker · 2.0.0</span><span>Open source · Local-first</span></footer>
+    </main>
+  </div>
+  <script src="dashboard.js"></script>
+</body>
+</html>

@@ -1,19 +1,21 @@
 ## Summary
 
-Describe the user-facing problem and the proposed change.
+Describe the ad-blocking change and the user-visible effect.
 
-## Changes
+## Security, permissions and privacy
 
-- 
+- [ ] No unrelated feature was added.
+- [ ] Permission changes are justified and documented.
+- [ ] No browsing data is transmitted or logged.
+- [ ] Filter-source provenance and licences are preserved.
 
 ## Verification
 
 - [ ] Relevant tests added or updated.
-- [ ] `npm run verify` passes, or the reason it could not be run is explained.
-- [ ] Browser/platform testing is described accurately.
-- [ ] Permission and data-migration impacts are documented.
-- [ ] Third-party code and assets have compatible licenses and required notices.
+- [ ] npm run verify passes, or the execution blocker is explained.
+- [ ] Chrome runtime testing is described accurately.
+- [ ] Package contents and SHA-256 are checked.
 
-## User impact
+## Limitations
 
-Describe behavior changes, risks, compatibility considerations and any migration steps.
+State unsupported filter syntax, browser limits, and any remaining release gates.

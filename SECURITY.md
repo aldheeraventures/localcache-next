@@ -1,15 +1,19 @@
-# Security
+# Security policy
 
-We appreciate responsible reports that help protect LocalCache Next and its users.
+LocalCache Ad Blocker protects browser requests through packaged declarative rules and applies reviewed CSS element-hiding selectors. It does not download executable code or filter data at runtime.
 
-## Reporting a vulnerability
+## Reporting vulnerabilities
 
-Please do not publish exploitable details in a public issue.
+Do not publish exploitable details in a public issue. Use GitHub's private vulnerability reporting feature when it is available. If private reporting is unavailable, contact the repository maintainer through GitHub and request a private reporting channel.
 
-Use GitHub's private vulnerability reporting feature for this repository when it is available. If private reporting is unavailable, contact the repository maintainer through GitHub and request a private reporting channel before sending technical details.
+Do not include passwords, session cookies, access tokens, private URLs, personal browsing data or other secrets in a report.
 
-Include the affected version, browser and operating system, a description of the impact, and concise reproduction steps. Do not include passwords, session cookies, authentication tokens, private URLs or personal browsing data.
+Include the affected extension version, browser version, operating system, impact, and concise reproduction steps.
 
-## Coordinated disclosure
+## Security boundaries
 
-Please allow the maintainer a reasonable opportunity to investigate and prepare a fix before publicly disclosing a vulnerability. We will coordinate attribution and disclosure timing with the reporter where practical.
+- Filter lists are untrusted data and are parsed with size, line and rule limits.
+- Unsupported filter options are skipped and disclosed in compiler metadata.
+- Cosmetic selectors are constrained and validated by browser CSS selector support before injection.
+- No remote executable code, external runtime requests, telemetry, or cloud storage is included.
+- Dynamic rule cleanup is restricted to ID ranges used by earlier LocalCache builds.

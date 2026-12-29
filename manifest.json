@@ -1,70 +1,64 @@
 {
   "manifest_version": 3,
-  "name": "LocalCache Next",
-  "short_name": "LocalCache",
-  "version": "1.0.0",
-  "description": "Local-first browsing protection with optional popup controls, encrypted learning and a persistent, verifiable download engine.",
+  "name": "LocalCache Ad Blocker",
+  "version": "2.0.0",
+  "description": "Blocks intrusive advertisements and tracking requests with local, community-maintained filter lists.",
   "minimum_chrome_version": "121",
   "permissions": [
     "storage",
-    "activeTab",
-    "scripting",
     "declarativeNetRequest"
   ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
   "background": {
-    "scripts": [
-      "src/background/service-worker.js"
-    ],
-    "service_worker": "src/background/service-worker.js",
-    "preferred_environment": [
-      "service_worker"
-    ],
-    "type": "module"
+    "service_worker": "src/adblocker/background.js"
   },
   "action": {
-    "default_title": "LocalCache Next",
-    "default_popup": "src/ui/popup.html"
-  },
-  "options_ui": {
-    "page": "src/ui/dashboard.html",
-    "open_in_tab": true
+    "default_title": "LocalCache Ad Blocker",
+    "default_popup": "src/adblocker/ui/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   },
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "commands": {
-    "open-dashboard": {
-      "suggested_key": {
-        "default": "Alt+Shift+L"
-      },
-      "description": "Open the LocalCache dashboard"
-    }
+  "options_ui": {
+    "page": "src/adblocker/ui/dashboard.html",
+    "open_in_tab": true
   },
-  "optional_host_permissions": [
-    "http://*/*",
-    "https://*/*"
-  ],
-  "optional_permissions": [
-    "downloads",
-    "webNavigation",
-    "alarms",
-    "webRequest"
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "filters/cosmetic-filters.js",
+        "src/adblocker/content/cosmetic.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    }
   ],
   "declarative_net_request": {
     "rule_resources": [
       {
-        "id": "ruleset_ads_trackers",
-        "enabled": false,
-        "path": "rules/ads-and-trackers.json"
+        "id": "easylist_network",
+        "enabled": true,
+        "path": "rules/easylist-network.json"
       },
       {
-        "id": "ruleset_cryptominers",
-        "enabled": false,
-        "path": "rules/cryptominers.json"
+        "id": "easyprivacy_network",
+        "enabled": true,
+        "path": "rules/easyprivacy-network.json"
       }
     ]
-  },
-  "version_name": "1.0.0 Browser Acceptance Release"
+  }
 }

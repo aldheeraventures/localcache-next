@@ -1,26 +1,13 @@
 # Changelog
 
-## 1.0.0
-- Added network protection for advertising, trackers and cryptominer-related requests.
-- Added popup protection with site-specific controls.
-- Added local learning and encrypted local data storage.
-- Added a download manager with persistent queues, recovery and integrity verification.
-- Added browser-specific packaging and compatibility adapters.
+## 2.0.0 — Ad-blocker store-preparation build (unreleased)
 
-## 0.18.0
-- Added persistent download queues and recovery after browser restart.
-- Added safer download adoption based on the user's exact click and redirect chain.
-- Added segmented transfers with range validation and final-file integrity checks.
-- Retained native-browser download fallback when managed transfer is not suitable.
-
-## 0.17.0
-- Added browser-native download history and active-download controls.
-- Added explicit downloads through the browser's native save flow.
-
-## 0.16.0
-- Added popup protection policies and site-specific allow/block lists.
-- Added conservative checks for newly opened popup tabs.
-
-## 0.15.0
-- Added browser-aware network filtering.
-- Added initial advertising, tracker and cryptominer protection rules.
+- Narrowed LocalCache Next to a focused Chrome Manifest V3 ad blocker.
+- Replaced the multi-feature dashboard with Overview, Filter lists, Allowlist, and About & credits.
+- Removed downloads, learning, performance, website health, repairs, caching, custom CSS editing, filter-source subscriptions, and optional post-install permission flows from the product.
+- Added packaged EasyList and EasyPrivacy source files pinned to upstream commit f284933807ba8e9891ad4f7fe83f92f85b92aba3, with attribution and licensing notices.
+- Added reproducible filter compilation for supported DNR network rules and standard CSS element hiding, with unsupported filter syntax reported.
+- Added global protection, per-list toggles and a per-site allowlist.
+- Added cleanup of the three exact dynamic-rule ID ranges used by the previous LocalCache implementation.
+- Added focused tests and Chrome package validation.
+- Store submission and real-browser acceptance remain pending; this is not a published release.
