@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "LocalCache Downloads Manager",
+  "version": "0.1.0",
+  "description": "View and manage downloads already handled by your browser.",
+  "minimum_chrome_version": "121",
+  "permissions": ["downloads"],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_title": "Open LocalCache Downloads Manager"
+  }
+}
