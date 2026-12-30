@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>LocalCache Downloads Manager</title>
+  <link rel="stylesheet" href="manager.css">
+  <script type="module" src="manager.js"></script>
+</head>
+<body>
+  <main class="shell" id="downloads-app">
+    <header class="hero">
+      <div>
+        <p class="eyebrow">LOCALCACHE COMPANION</p>
+        <h1>Downloads Manager</h1>
+        <p class="intro">A clear view of downloads handled by your browser.</p>
+      </div>
+      <div class="hero-actions">
+        <button class="button button-quiet" id="refresh" type="button">Refresh</button>
+        <button class="button button-primary" id="open-folder" type="button">Open Downloads folder</button>
+      </div>
+    </header>
+
+    <section class="metrics" aria-label="Download summary">
+      <article class="metric"><span>Recent items</span><strong id="count-total">—</strong></article>
+      <article class="metric"><span>Active</span><strong id="count-active">—</strong></article>
+      <article class="metric"><span>Completed</span><strong id="count-complete">—</strong></article>
+      <article class="metric"><span>Interrupted</span><strong id="count-interrupted">—</strong></article>
+    </section>
+
+    <section class="controls" aria-label="Find and filter downloads">
+      <label class="search-label" for="search">Search recent downloads</label>
+      <input id="search" type="search" placeholder="File name or website" autocomplete="off" spellcheck="false">
+      <div class="filter-row" role="group" aria-label="Download status filter">
+        <button class="filter-button is-active" type="button" data-filter="all" aria-pressed="true">All</button>
+        <button class="filter-button" type="button" data-filter="active" aria-pressed="false">Active</button>
+        <button class="filter-button" type="button" data-filter="complete" aria-pressed="false">Completed</button>
+        <button class="filter-button" type="button" data-filter="interrupted" aria-pressed="false">Interrupted</button>
+      </div>
+      <button id="clear-completed" class="button button-quiet clear-button" type="button" disabled>Clear completed history</button>
+    </section>
+
+    <p class="status" id="status" role="status" aria-live="polite">Reading browser download history…</p>
+    <section id="download-list" class="download-list" aria-label="Recent downloads" aria-live="polite">
+      <div class="empty-state"><span class="empty-mark" aria-hidden="true">↓</span><h2>Loading downloads</h2><p>Checking the browser's native download history.</p></div>
+    </section>
+
+    <footer class="privacy-note">
+      <strong>Privacy and file safety</strong>
+      <p>Download details stay in this browser. This companion displays file names and source hostnames, not full URLs or local file paths. It does not upload browsing data, scan files, or decide whether a file is safe. Browser safety warnings remain in control.</p>
+      <p><b>Remove from history</b> removes only the browser's history entry; it does not delete the downloaded file. Opening a file is left to Chrome's own Downloads page.</p>
+    </footer>
+  </main>
+</body>
+</html>
