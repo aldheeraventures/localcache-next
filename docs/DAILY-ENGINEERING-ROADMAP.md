@@ -59,4 +59,4 @@
 
 ## Next item
 
-**#3 Learning-based CSS/JS/resource/API/network error detection and safe handling.** Start only after Feature 2 is closed or explicitly blocked with a documented alternative.
+**Continue #2 — Website learning validation and closure.** First obtain a full-repository checkout and run the companion and relevant root checks; then complete a clean-profile Chrome runtime and responsive/keyboard UI acceptance. Keep Feature 2 partial until those gates have evidence. Only after Feature 2 is closed should Feature #3 (learning-based CSS/JS/resource/API/network error detection and safe handling) begin.
