@@ -1,0 +1,60 @@
+# LocalCache daily engineering roadmap
+
+**Integration branch:** `integration/localcache-product-family`, created from PR #6 head `6319bcacc65c91d0a6ef8ff51f6ecddeaf17df4b`. PR #6 remains unchanged and isolated.
+
+**Architecture:** The Ad Blocker remains limited to ad/tracker/security protection. Downloads Manager and Website Learning are separate, independently installable companion packages with their own manifests, permissions, UI, privacy disclosures and tests.
+
+## Ordered queue
+
+| # | Feature | Status |
+|---:|---|---|
+| 1 | Downloads manager | **Completed implementation and automated verification on separate stacked PR #7; manual Chrome runtime acceptance pending.** |
+| 2 | Website learning (local, transparent, reversible) | **Partial — local user-approved site notebook implemented; automated tests/build pass locally; Chrome runtime acceptance pending.** |
+| 3 | Learning-based CSS/JS/resource/API/network error detection and safe handling | Not started |
+| 4 | Performance monitoring | Not started |
+| 5 | Website health diagnostics and safe repair | Not started |
+| 6 | Custom CSS tools | Not started |
+| 7 | Cache optimisation (baseline safe controls) | Not started |
+| 8 | Filter-source subscription/store interface | Not started |
+| 9 | Just-in-time optional permission onboarding | Not started |
+| 10 | Non-responding website handling | Not started |
+| 11 | Technology-aware automatic site optimisation | Not started |
+| 12 | Cryptominer blocking | Not started |
+| 13 | Additional ad filter sources/categories | Not started |
+| 14 | Annoyance/pop-up/overlay filters | Not started |
+| 15 | Privacy/tracking filters | Not started |
+| 16 | Social-widget filters | Not started |
+| 17 | Security/malware/phishing filters | Not started |
+| 18 | Self-hosted ad filters | Not started |
+| 19 | Language/region ad filters, India priority | Not started |
+| 20 | Other high-value licensed filter categories | Not started |
+| 21 | CSC/CMS India form assistance | Not started |
+| 22 | Online form submission response handling | Not started |
+| 23 | Slow-server diagnostics/client-side optimisation | Not started |
+| 24 | Opt-in aggressive caching for selected slow sites | Not started |
+| 25 | Complete documentation and cross-feature release/stability pass | Not started |
+
+## Feature 1 — Downloads manager
+
+- Separate package: `companions/download-manager/` on `feature/download-manager-companion`; draft PR #7 targets PR #6's `feature/adblocker-store-ready` branch.
+- PR #7 head: `ff5d9e792dc8d5739be4a427d803ca3b375f3cfa`.
+- Permission: `downloads` only. Local browser metadata; sensitive URL/path fields hidden; incognito entries excluded; no upload or persistence.
+- PR #7 reports 17 automated tests passing and package build passing. Manual Chrome runtime acceptance remains pending.
+- PR #6 head remains `6319bcacc65c91d0a6ef8ff51f6ecddeaf17df4b`; no merge or rewrite performed.
+
+## Feature 2 — Website learning
+
+- Package: `companions/website-learning/`, a separate Chrome Manifest V3 companion.
+- User story: after clicking the toolbar action on a normal website, a user may enable local learning for that hostname and manually save a short site observation; they can pause, export or delete it at any time.
+- Permissions: `activeTab` and `storage` only. No persistent host access, content scripts, page-content access, tabs permission, scripting, webRequest, debugger or network.
+- Data: hostname, learning state, user-written category/note and timestamps only. Learning is off by default. Limits: 40 sites, 25 observations/site, 240 characters/note. `storage.local` is not encrypted; the UI warns against sensitive notes.
+- Threat model: treat storage as untrusted/corruptible; normalize hostnames and notes; cap records; render notes via `textContent`; no remote data or executable content. User-entered notes cannot be guaranteed free of secrets, so the disclosure warns against sensitive information.
+- Acceptance: (1) no record before user enables learning and saves; (2) only hostname retained from active tab; (3) no content/form/credential capture or network transmission; (4) per-site pause/delete and global export/delete controls; (5) invalid/corrupt data sanitized; (6) responsive, keyboard-accessible states; (7) manifest permission test and local package build pass.
+- Test evidence: `npm run verify` — 14 tests passed, 0 failed; package build succeeded. No dependencies added. The test and build ran in an isolated feature workspace because GitHub DNS resolution prevented cloning the full repository; this does not verify integration against the entire repository.
+- Research: Chrome activeTab <https://developer.chrome.com/docs/extensions/develop/concepts/activeTab/>; Chrome storage <https://developer.chrome.com/docs/extensions/reference/api/storage/>; Dark Reader site-specific settings <https://github.com/darkreader/darkreader.org/blob/main/src/help/topics/en.md>; Stylus <https://github.com/openstyles/stylus>. Chrome Web Store single-purpose troubleshooting <https://developer.chrome.com/docs/webstore/troubleshooting/>; program policies <https://developer.chrome.com/docs/webstore/program-policies/policies>. Checked 2026-12-31.
+- Limitations: user-curated local observation notebook only; not automatic site monitoring or repair. Item #3 must separately research least-privilege observability and consume only explicit, approved learning records. Clean-profile Chrome runtime test is still pending.
+- Status: **Partial** pending full-repository integration verification and Chrome runtime acceptance.
+
+## Next item
+
+**#3 Learning-based CSS/JS/resource/API/network error detection and safe handling.** Start only after Feature 2 is closed or explicitly blocked with a documented alternative.
