@@ -45,6 +45,7 @@
 ## Feature 2 — Website learning
 
 - Package: `companions/website-learning/`, a separate Chrome Manifest V3 companion.
+- Feature commit: `050ca5b264e72a6a0b4b8520c28f395ad83e9724`; latest branch HEAD: `2da56f978882fee70087d4369b63572d9d4aff02`; draft PR #8: https://github.com/aldheeraventures/localcache-next/pull/8 (base `feature/adblocker-store-ready`, not merged).
 - User story: after clicking the toolbar action on a normal website, a user may enable local learning for that hostname and manually save a short site observation; they can pause, export or delete it at any time.
 - Permissions: `activeTab` and `storage` only. No persistent host access, content scripts, page-content access, tabs permission, scripting, webRequest, debugger or network.
 - Data: hostname, learning state, user-written category/note and timestamps only. Learning is off by default. Limits: 40 sites, 25 observations/site, 240 characters/note. `storage.local` is not encrypted; the UI warns against sensitive notes.
