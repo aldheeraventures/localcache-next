@@ -4,13 +4,13 @@ export const MAX_OBSERVATIONS_PER_SITE = 25;
 export const MAX_NOTE_LENGTH = 240;
 export const OBSERVATION_KINDS = Object.freeze(['layout', 'script', 'resource', 'slow', 'other']);
 function cleanText(value, limit) {
-  return String(value ?? '').replace(/[\\u0000-\\u001f\\u007f]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, limit);
+  return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit);
 }
 function hasOwn(object, key) {
   return Object.prototype.hasOwnProperty.call(object, key);
 }
 export function normalizeHostname(value) {
-  const hostname = cleanText(value, 253).toLowerCase().replace(/\\.$/, '');
+  const hostname = cleanText(value, 253).toLowerCase().replace(/\.$/, '');
   if (!hostname || hostname.includes('/') || hostname.includes('@') || hostname.includes(':')) return '';
   if (hostname.length > 253 || !/^[a-z0-9.-]+$/.test(hostname)) return '';
   if (hostname.startsWith('.') || hostname.endsWith('.') || hostname.includes('..')) return '';
