@@ -4,10 +4,13 @@ export const MAX_OBSERVATIONS_PER_SITE = 25;
 export const MAX_NOTE_LENGTH = 240;
 export const OBSERVATION_KINDS = Object.freeze(['layout', 'script', 'resource', 'slow', 'other']);
 function cleanText(value, limit) {
-  return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit);
+  return String(value ?? '').replace(/[\\u0000-\\u001f\\u007f]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, limit);
+}
+function hasOwn(object, key) {
+  return Object.prototype.hasOwnProperty.call(object, key);
 }
 export function normalizeHostname(value) {
-  const hostname = cleanText(value, 253).toLowerCase().replace(/\.$/, '');
+  const hostname = cleanText(value, 253).toLowerCase().replace(/\\.$/, '');
   if (!hostname || hostname.includes('/') || hostname.includes('@') || hostname.includes(':')) return '';
   if (hostname.length > 253 || !/^[a-z0-9.-]+$/.test(hostname)) return '';
   if (hostname.startsWith('.') || hostname.endsWith('.') || hostname.includes('..')) return '';
@@ -51,7 +54,8 @@ export class SiteLearningStore {
     const hostname = normalizeHostname(hostnameValue);
     if (!hostname) throw new TypeError('Enter a valid website hostname.');
     if (typeof enabled !== 'boolean') throw new TypeError('Learning state must be true or false.');
-    const state = await this.read(); const existing = state.sites[hostname];
+    const state = await this.read();
+    const existing = hasOwn(state.sites, hostname) ? state.sites[hostname] : undefined;
     if (!existing && Object.keys(state.sites).length >= MAX_SITES) throw new RangeError('The local site limit has been reached. Delete a site profile before adding another.');
     const now = new Date(this.now()).toISOString();
     state.sites[hostname] = existing || { hostname, learningEnabled: false, createdAt: now, updatedAt: now, observations: [] };
@@ -63,7 +67,8 @@ export class SiteLearningStore {
     if (!hostname) throw new TypeError('Enter a valid website hostname.');
     if (!OBSERVATION_KINDS.includes(kind)) throw new TypeError('Choose a supported observation type.');
     if (!note) throw new TypeError('Write a short observation before saving.');
-    const state = await this.read(); const site = state.sites[hostname];
+    const state = await this.read();
+    const site = hasOwn(state.sites, hostname) ? state.sites[hostname] : undefined;
     if (!site || !site.learningEnabled) throw new Error('Enable local learning for this site before saving an observation.');
     if (site.observations.length >= MAX_OBSERVATIONS_PER_SITE) throw new RangeError('This site has reached its observation limit. Export or delete older observations first.');
     site.observations.push({ id: this.makeId(), kind, note, createdAt: new Date(this.now()).toISOString() });
