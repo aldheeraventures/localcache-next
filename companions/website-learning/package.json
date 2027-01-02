@@ -1,0 +1,9 @@
+{
+  "name": "localcache-website-learning",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A local-only, user-controlled website observation companion.",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test tests/*.test.mjs", "build": "node tools/build.mjs", "verify": "npm test && npm run build" }
+}
